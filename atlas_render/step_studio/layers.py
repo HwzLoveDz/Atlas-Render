@@ -13,7 +13,19 @@ import numpy as np
 from shapely.geometry import Point
 
 
+def coverage(paste, pads, slots):
+    """Discount only registered plated slots, never circular vias or missing copper."""
+    if paste.area <= 0:
+        raise ValueError("钢网层为空，请检查板面或使用基础档")
+    eligible = paste.difference(slots)
+    if eligible.area <= 0:
+        raise ValueError("钢网全部落在槽内，请检查坐标和单位")
+    return (eligible.intersection(pads).area / eligible.area,
+            paste.intersection(pads).area / paste.area, paste.area - eligible.area)
+
+
 def drill(z):
+    slots = []
     holes = []
     v = []
     pth = []
@@ -23,6 +35,8 @@ def drill(z):
         text = z.read(n).decode()
         if "METRIC" not in text:
             raise ValueError("Only metric drill units supported")
+        if "ICI,ON" in text or "G91" in text:
+            raise ValueError("仅支持绝对坐标钻孔")
         tools = {a: float(b) for a, b in re.findall(r"(T\d+)C([\d.]+)", text)}
         for l in text.splitlines():
             if l in tools:
@@ -34,7 +48,10 @@ def drill(z):
                     if not slot:
                         raise ValueError("无法解析钻槽，请使用公制 G85")
                     x,y,u,w=map(float,slot.groups())
-                    holes.append(sh.LineString([(x,y),(u,w)]).buffer(d/2,quad_segs=16))
+                    hole = sh.LineString([(x,y),(u,w)]).buffer(d/2,quad_segs=16)
+                    holes.append(hole)
+                    if Path(n).name.upper() == "DRILL_PTH_THROUGH.DRL":
+                        slots.append(hole)
                     continue
                 x, y = map(float, hit.groups())
                 holes.append(Point(x, y).buffer(d / 2, quad_segs=16))
@@ -42,7 +59,7 @@ def drill(z):
                     v.append((x, y, d))
                 elif "NPTH" not in n:
                     pth.append((x, y, d))
-    return sh.union_all(holes), v, pth
+    return sh.union_all(holes), v, pth, sh.union_all(slots)
 
 
 def convert():
@@ -80,7 +97,7 @@ def convert():
         err = max(abs(x - y) for x, y in zip(outline.bounds, body.bounds))
         if err > 0.08:
             raise ValueError(f"板框中心线和 STEP 边界偏差 {err} mm")
-        drills, via, pth = drill(z)
+        drills, via, pth, slots = drill(z)
         if top:
             drills = orient(drills)
             via, pth = ([(-x,y,d) for x,y,d in rows] for rows in (via,pth))
@@ -97,8 +114,10 @@ def convert():
     pads = gb.intersection(opening).intersection(valid)
     pb = sh.get_parts(paste)
     meta["pads"] = [list(g.bounds) for g in pb if g.area > 0.001]
-    meta["paste_coverage"] = round(paste.intersection(pads).area / paste.area, 5)
-    if meta["paste_coverage"] < 0.95:
+    ratio, raw_ratio, excluded = coverage(paste, pads, orient(slots))
+    meta.update(paste_coverage=round(ratio, 5), raw_overlap=round(raw_ratio, 5),
+                plated_slot_paste_mm2=round(excluded, 6))
+    if ratio < 0.95:
         raise ValueError(f"锡膏与开窗内铜面重合率 {meta['paste_coverage']:.2%}，要求至少 95%。请核查钢网、孔位、板面和版次")
     if Path("tables.json").exists():
         spec=json.loads(Path("tables.json").read_bytes())

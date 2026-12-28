@@ -41,3 +41,22 @@ class SourceModes(unittest.TestCase):
             ],
             check=True,
         )
+
+    def test_plated_slot_accounting(self):
+        from atlas_render.step_studio.layers import coverage, drill
+        import io, zipfile
+        from shapely import box
+        buf=io.BytesIO()
+        with zipfile.ZipFile(buf,"w") as z:
+            for kind,y in [("PTH",1),("NPTH",3)]:
+                z.writestr("Drill_"+kind+"_Through.DRL",
+                    f"METRIC,TZ\nT01C0.6\nT01\nX1.0Y{y}.0G85X2.0Y{y}.0\nX4.0Y{y}.0\n")
+        with zipfile.ZipFile(buf) as z:
+            holes,_,_,slots=drill(z)
+        paste=box(0,0,5,4)
+        after,before,excluded=coverage(paste,paste-holes,slots)
+        self.assertAlmostEqual(excluded,0.883,places=2)
+        self.assertLess(before,after)
+        self.assertLess(after,0.95)  # NPTH slot and round holes remain in scope.
+        with self.assertRaises(ValueError):
+            coverage(slots,paste,slots)

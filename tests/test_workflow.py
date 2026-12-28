@@ -66,7 +66,7 @@ class Integration(unittest.TestCase):
         msg = call("verify", self.out, "--job", self.job)
         self.assertIn("finish probes 8", msg)
         self.assertIn("REVIEW:", msg)
-        self.assertIn(str(self.out), self.build)
+        self.assertIn(str(self.out.resolve()), self.build)
         rc = json.loads((self.out / "run.json").read_text("utf8"))
         self.assertFalse(rc["standard"])
         self.assertEqual(set(rc["views"]), {"flat", "@R1"})

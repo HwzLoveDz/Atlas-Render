@@ -213,7 +213,14 @@ def assemble(opts, out, geo, studio, environment):
                 areas_mm2=films["areas"],
                 outline_delta=films["edge_delta_mm"],
                 paste_overlap=films["paste_coverage"],
+                raw_overlap=films["raw_overlap"],
+                plated_slot_paste_mm2=films["plated_slot_paste_mm2"],
             )
+            if films["plated_slot_paste_mm2"]:
+                note = (f"钢网跨金属化槽 {films['plated_slot_paste_mm2']} mm²，"
+                        f"原始重合 {films['raw_overlap']:.2%}，槽外 {films['paste_coverage']:.2%}。请复核插脚。")
+                print(note, flush=True)
+                receipt.setdefault("notes", []).append(note)
             if films["outside_copper"] > 0.01:
                 raise ValueError("板外有铜，请核对原点、板框、钻孔及单位")
             if data:
