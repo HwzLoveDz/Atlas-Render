@@ -4,7 +4,7 @@
 
 ## Environment
 
-V0.2.0 仅锁定 Windows x64、CPython 3.11、64 位解释器。安装使用当前项目下的两个虚拟环境，渲染器用独立进程运行。打开 PowerShell，在项目根目录执行命令。两套环境的 NumPy 版本不同，请勿合并 requirements。升级源代码后重新运行 Install.cmd 以重建 CLI 包。安装阶段需要足够的临时和缓存空间，建议至少预留 3 GiB，另计场景和渲染图。
+Atlas Render 0.2.0 已在 Windows x64 和 64 位 CPython 3.11 上验证。安装使用当前项目下的两个虚拟环境，渲染器用独立进程运行。打开 PowerShell，在项目根目录执行命令。两套环境的 NumPy 版本不同，请勿合并 requirements。升级源代码后重新运行 Install.cmd 以重建 CLI 包。安装阶段需要足够的临时和缓存空间，建议至少预留 3 GiB，另计场景和渲染图。
 
 Use 64-bit CPython 3.11 on Windows x64. The CLI installs a wheel into the geometry environment. Rerun the installer after a source update. Keep the Blender interpreter separate. Allow at least 3 GiB of free space for installation, caches and temporary files, plus output storage.
 
@@ -33,12 +33,15 @@ foreach ($group in 'geo','studio','step') {
 
 ## Release checks
 
-在此版本请优先执行完整回归，包含 STEP 模式表格核对与启动页命令检查。
+### 完整测试 · Full suite
+
+覆盖装配表、STEP 模式、启动页命令和 Gerber 工作流。
 
 ```powershell
 .\.atlas\geo\Scripts\python.exe -I -B -X utf8 -m unittest discover -s tests
 ```
 
+### 单项测试和渲染检查 · Individual checks
 
 ```powershell
 .\.atlas\geo\Scripts\python.exe -I -B -X utf8 tests/test_render.py
@@ -63,14 +66,14 @@ Run tests with the installed geometry interpreter and isolated mode. The geometr
 | 安装失败 | 核对 Python 位数和版本、安装路径、磁盘空间以及对应 wheel 哈希。Check the interpreter, path length, storage and wheel hashes. |
 | 未匹配开窗 | 确认当前板面、是否漏位号、拼板或钢网分窗。Check side, datum, split pads, DNP and tinned sites. |
 | 找不到显卡 | 选择 CPU。Automatic fallback only applies to AUTO. |
-| 只有日志，没有 run.json | 检查失败，保留目录用于排查。Review build.log and choose a new directory for the next attempt. |
+| Gerber 任务只有日志，没有 run.json | 检查失败，保留目录用于排查。Review build.log and choose a new directory for the next attempt. |
 | 追溯原图 | 保留原始 job、Gerber、CPL、模型和可选 look。Keep the original inputs. A receipt is a local consistency check, not a digital signature. |
 
 出图后手工查看俯视、斜视和特写。分享前复核板名、位号、丝印、模型使用范围与本地日志。项目不会主动上传设计数据。
 
 ## 原生装配回归
 
-按 README 三条 STEP 命令依次追加 `--out renders/basic`、`--out renders/enhanced`、`--out renders/fine`，保留样板的 BOM 参数。然后执行下列命令，逐个重开场景，检查 R7、板面和孔壁材质、相机、原件哈希及分享包。仅用于随附的原生样板。
+按首页 PowerShell 示例中前三条底面 STEP 命令依次追加 `--out renders/basic`、`--out renders/enhanced`、`--out renders/fine`，保留样板的 BOM 参数。然后执行下列命令，逐个重新打开场景，检查 R7、板面和孔壁材质、相机、输入文件哈希及分享包。仅用于随附的原生样板。
 
 ```powershell
 .\.atlas\studio\Scripts\python.exe -I -B tests/verify_native.py renders/basic renders/enhanced renders/fine

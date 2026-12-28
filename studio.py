@@ -360,7 +360,7 @@ class Studio:
                 "再加 BOM、CPL · 位号与焊脚",
             )[idx]
         )
-        self.title.config(text="FOC_Pocket2   /   F + J5" if self.demo else "自定义装配")
+        self.title.config(text="FOC_Pocket2   /   可拆卸尾板" if self.demo else "自定义装配")
         self.subtitle.config(text=NAMES[idx] + "模式    /    按摄影设置出图")
         self.show(
             ROOT / "docs/images/pocket2" / (["basic", "enhanced", "fine"][idx] + ".png")
