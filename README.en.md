@@ -2,7 +2,65 @@
 
 [中文](README.md) · **English**
 
-Build a Blender scene from Gerber layers, drills and placement coordinates. Start with a board view, then frame a specific reference to inspect orientation, solder coverage or an unpopulated footprint.
+Render a PCB assembly in Blender Cycles, starting with a STEP file. Add fabrication and assembly data to recover copper, silkscreen, pad openings and package details. Rendering runs locally. Open the saved Blender scene to adjust materials, lights and camera.
+
+## Choose a mode by the files you have
+
+One **FOC_Pocket2** with its breakaway tab, viewed from below with the same camera and lights. Click to enlarge. Compare the tab lettering, copper traces, package markings and solder joints.
+
+| Basic | Enhanced | Fine |
+|:---:|:---:|:---:|
+| [![FOC_Pocket2 · basic](docs/images/pocket2/basic.png)](docs/images/pocket2/basic.png) | [![FOC_Pocket2 · enhanced](docs/images/pocket2/enhanced.png)](docs/images/pocket2/enhanced.png) | [![FOC_Pocket2 · fine](docs/images/pocket2/fine.png)](docs/images/pocket2/fine.png) |
+| Assembly STEP | Basic + Gerber ZIP with drills | Enhanced + BOM and CPL, optional parts JSON |
+| Check board shape, socket orientation and component bodies | Restore bottom copper, mask openings and silkscreen from CAM | Check references and unpopulated parts, refine materials and solder |
+
+### Render your board
+
+On Windows x64 with 64-bit CPython 3.11, open PowerShell in the project directory. Run setup once.
+
+```powershell
+.\Install.cmd --step
+.\atlas.cmd doctor --step
+```
+
+Replace the filenames with your paths and **pick one line**. Atlas selects the mode from the inputs.
+
+```powershell
+.\atlas.cmd step board.step
+.\atlas.cmd step board.step --gerber fab.zip
+.\atlas.cmd step board.step --gerber fab.zip --bom bom.csv --cpl cpl.csv --quality final
+```
+
+Append `--parts parts.json` to Fine for verified markings. Use `--check` to validate without rendering or `--out renders/my-shot` to choose a new directory. Open `actual.png` to inspect the image or `scene.blend` to adjust the scene. Outputs include copies of the inputs. Select only the files you intend to share.
+
+The `step` command currently supports a specific EasyEDA Pro assembly hierarchy and a bottom oblique view. Match revision and origin across files. Do not pre-mirror bottom placements. Missing artwork stays absent. Markings and solder are visual approximations. [Input schema, coordinates and options (Chinese)](docs/STEP-MODES.md)
+
+## Auto exposure and highlight protection
+
+**Before on the left, after on the right.** In this DeepSeek Fine crop, the facets on the white J2 shell and contact edges are easier to see. The black J6 housing and its small triangle also get darker.
+
+[![FOC_Pocket2 · j2-j6](docs/images/pocket2/j2-j6.png)](docs/images/pocket2/j2-j6.png)
+
+`step`, `demo` and `render` default to `--exposure balanced`. Cycles meters a low-sample probe, adjusts exposure and compresses bright highlights with compositor nodes. Try `--exposure detail` for scenes with many white connectors. Use `--ev-bias 0.1` for a slight lift (±0.5 EV range, subject to the protection limit). Use `--exposure off` with zero bias to disable both adjustments.
+
+### Two models, four paired renders
+
+Each pair holds geometry, materials, the 82 mm camera and lighting fixed in the previous Atlas scene. Qwen3 4B and DeepSeek R1 Distill Qwen 7B used previous frame statistics to select a profile and bias. Blender Cycles rendered at 2880 × 2160 with a 56-sample cap. Each static sheet shows Qwen above DeepSeek.
+
+| Enhanced · before → after | Fine · before → after |
+|:---:|:---:|
+| [![FOC_Pocket2 · exposure-enhanced](docs/images/pocket2/exposure-enhanced.png)](docs/images/pocket2/exposure-enhanced.png) | [![FOC_Pocket2 · exposure-fine](docs/images/pocket2/exposure-fine.png)](docs/images/pocket2/exposure-fine.png) |
+
+| Near-white pixels | Enhanced | Fine |
+|---|---:|---:|
+| Qwen3 4B | 0.018744% → 0.000225% | 1.058385% → 0.002668% |
+| DeepSeek R1 Distill Qwen 7B | 0.002910% → 0.000016% | 7.768068% → 0.001865% |
+
+All three 8-bit RGB channels must reach 245 or higher to count. This includes white plastic and silkscreen. The percentage measures bright area in these four scenes. Inspect the crops to assess detail. The repository includes comparison images only for FOC_Pocket2. The board sources stay private.
+
+## Try the included sample without STEP
+
+Build a Blender scene from Gerber layers, drills and placement coordinates. Start with a board view, then frame a specific reference.
 
 ![ARC 36 top view with green solder mask, gold finish and a six-contact socket](docs/images/arc36.png)
 
@@ -12,7 +70,7 @@ Build a Blender scene from Gerber layers, drills and placement coordinates. Star
 
 All three images are native renders of [ARC 36](atlas_render/examples/arc36) at 1200 px wide with a 10-sample cap. The original 36 × 25.2 mm two-sided coupon exercises the renderer. Its routing is illustrative. Do not fabricate it.
 
-## First run
+### Run ARC 36
 
 V0.1 targets **Windows x64 with 64-bit CPython 3.11**. Extract the project to a short local path and double-click **Demo.cmd**. The first run installs the dependencies, then renders the top hero, plan view and J1 close-up. Open the printed `index.html` path directly from disk. No web server is needed.
 
@@ -30,7 +88,7 @@ A fresh online install downloads about 355 MiB of wheels. Geometry and Blender C
 - If your GPU is busy, add `--device CPU --threads 4`. The default `AUTO` probes the available compute devices.
 - Spaces and Chinese characters in paths are supported. Use a **new output directory** for each attempt. Existing results are never overwritten.
 
-## Bring a board
+## Use your Gerber and placements
 
 Export an editable example first. Follow the [input guide](docs/INPUTS.md) to replace the sample data. Confirm the board revision, face, datum, population and reference designators before rendering.
 
@@ -52,7 +110,7 @@ Export an editable example first. Follow the [input guide](docs/INPUTS.md) to re
 | Editable scene only | `--scene-only` saves and reopens a scene without rendering PNGs. |
 | Automation | `--strict` treats warnings as failures. An optional [project skill](skills/atlas-render/SKILL.md) is included. |
 
-## Inspect and verify
+## Inspect and verify demo and render outputs
 
 The offline `index.html` viewer has a shot selector, actual-pixel zoom and Chinese/English labels. Keep the folder structure when moving a gallery. The HTML links to the images. A successful run also produces the following files.
 

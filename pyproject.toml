@@ -16,7 +16,7 @@ step = ["cadquery-ocp-novtk==7.9.3.1.1"]
 atlas-render = "atlas_render.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["atlas_render", "atlas_render.engine"]
+include = ["atlas_render", "atlas_render.engine", "atlas_render.step_studio"]
 
 [tool.setuptools.package-data]
 atlas_render = ["gallery.html", "examples/arc36/*.json", "examples/arc36/*.csv", "examples/arc36/*.zip", "examples/arc36/*.npz"]

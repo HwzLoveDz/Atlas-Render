@@ -72,6 +72,7 @@ def install_project():
         stage = Path(tmp)
         package = HERE / "atlas_render"
         files = list(package.glob("*.py")) + list((package / "engine").glob("*.py"))
+        files.extend((package / "step_studio").glob("*.py"))
         files.append(package / "gallery.html")
         files.extend(
             package / "examples" / "arc36" / name

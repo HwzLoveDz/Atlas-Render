@@ -224,6 +224,10 @@ def shoot(opts, out, example=None):
             opts.threads,
             "--device",
             opts.device,
+            "--exposure",
+            opts.exposure,
+            "--ev-bias",
+            opts.ev_bias,
             "--views",
             *views,
         ]
@@ -253,6 +257,9 @@ def parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--version", action="version", version=f"Atlas Render {__version__}")
     commands = p.add_subparsers(dest="cmd", required=True)
+    from .step_studio import register
+
+    register(commands)
     doctor_cmd = commands.add_parser("doctor", help="verify isolated geometry and Cycles engines")
     doctor_cmd.add_argument(
         "--step", action="store_true", help="also require the optional STEP reader"
@@ -287,6 +294,15 @@ def parser():
             choices=list(PRESETS),
             default="proof",
             help="proof 1120x840 / 8 or final 2880x2160 / 48",
+        )
+        c.add_argument(
+            "--exposure",
+            choices=["balanced", "detail", "off"],
+            default="balanced",
+            help="Meter the Cycles frame and protect highlights, or preserve previous settings",
+        )
+        c.add_argument(
+            "--ev-bias", type=float, default=0.0, help="Fine exposure trim in EV (-0.5 to +0.5)"
         )
         c.add_argument("--views", nargs="+", help="hero flat @REF or names defined in shots")
         c.add_argument(
@@ -326,7 +342,15 @@ def parser():
 def main(argv=None):
     try:
         opts = parser().parse_args(argv)
-        if opts.cmd == "doctor":
+        if hasattr(opts, "ev_bias") and (
+            not -0.5 <= opts.ev_bias <= 0.5 or (opts.exposure == "off" and opts.ev_bias != 0)
+        ):
+            raise ValueError("EV bias must be -0.5 to +0.5, zero when exposure is off")
+        if opts.cmd == "step":
+            from .step_studio import assemble
+
+            assemble(opts, new_output(opts.out, "step"), GEO, STUDIO, studio_environment)
+        elif opts.cmd == "doctor":
             doctor(opts.step)
         elif opts.cmd == "example":
             dst = new_output(opts.out, "example")

@@ -27,6 +27,15 @@ def cli():
         default="AUTO",
         choices=["AUTO", "CUDA", "CPU", "OPTIX", "METAL", "HIP", "ONEAPI"],
     )
+    p.add_argument(
+        "--exposure",
+        choices=["balanced", "detail", "off"],
+        default="balanced",
+        help="Meter the Cycles frame and protect highlights, or preserve previous settings",
+    )
+    p.add_argument(
+        "--ev-bias", type=float, default=0.0, help="Fine exposure trim in EV (-0.5 to +0.5)"
+    )
     p.add_argument("--threads", type=int, default=10)
     p.add_argument("--scene-only", action="store_true")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else None)
@@ -556,6 +565,22 @@ def run(a):
             indent=2,
         )
     )
+    import exposure
+
+    baseline_ev = float(s.view_settings.exposure)
+    meters = {}
+
+    def measure(scene):
+        try:
+            return exposure.protect(scene, a.exposure, a.ev_bias, requested=baseline_ev)
+        except RuntimeError:
+            if a.device != "AUTO" or scene.cycles.device != "GPU":
+                raise
+            scene.cycles.device = "CPU"
+            return exposure.protect(scene, a.exposure, a.ev_bias, requested=baseline_ev)
+
+    if not a.scene_only and a.exposure != "off":
+        meters[a.views[0]] = measure(s)
     s.render.filepath = "//render.png"
     a.out.mkdir(parents=True, exist_ok=False)
     path = a.out.resolve()
@@ -588,10 +613,13 @@ def run(a):
         qa=qa,
         images={},
         scene_only=a.scene_only,
+        exposure=meters,
     )
     if not a.scene_only:
         for key in a.views:
             s.camera = bpy.data.objects[key]
+            if key != a.views[0] and a.exposure != "off":
+                meters[key] = measure(s)
             file = path / (key.lstrip("@") + ".png")
             s.render.filepath = str(file)
             print("Rendering", key, flush=True)
