@@ -23,9 +23,15 @@
 - 支持 UTF-8、GB18030 CSV 和不含公式的单工作表 XLSX。首行必须是表头，底面实装位号须能双向匹配。参照[中文样板](../samples/FOC_Pocket2)或[英文模板](../samples/templates)。支持常见立创字段组合，其他表头按模板重命名。
 - BOM 接受位号 / Designator / ref、制造商料号 / Manufacturer Part / mpn、封装 / Footprint / package、装配 / fit。一个单元格可列多个逗号分隔的位号。空贴写 DNP。转 PCB 为 no 或装配为 EXCLUDE 的行会记入排除清单。缺装配列或状态空白按实装处理，缺具体封装值会提示并保留 STEP 外形。
 - CPL 每个位置一行。位号 / Designator / ref、层 / Layer / side、中心X(mm) / Mid X / x_mm、中心Y(mm) / Mid Y / y_mm、旋转角度 / Rotation / deg。底层写 B、Bottom Layer 或底层。顶层写 T、Top Layer 或顶层。支持 mm、mil、in，表头与数值单位冲突会停止，未标数值默认 mm。角度单位为度。
-- 实装 BOM 请提供匹配 CPL，或一并裁成底面集合。重复位号、坐标异常、未知面、缺模型和空贴却有模型会停止。位置以 STEP 为准，CPL 用来核对平面中心，不自动移动器件，也不证明封装、方向和引脚正确。
+- 实装 BOM 请提供匹配 CPL，或一并裁成底面集合。重复位号、坐标异常、未知面、缺实装模型、未知的底面实例和空贴实例身份冲突会停止。位置以 STEP 为准，CPL 用来核对平面中心，不自动移动器件，也不证明封装、方向和引脚正确。
 - 顶标资料格式示例 `{"marks":{"U1":"A12"}}`。仅提供实物或器件资料中能确认的短码，示例中的 A12 不代表任何特定器件。缺少时省略 --parts。微小字形、封装方向和某些形状需人工核对。
 - 阻焊可设 `--palette green|blue|black|red|purple|white`（任选一项），默认绿，焊盘默认沉金。焊锡为外观近似，未模拟回流焊或焊接质量。精细档的封装细化目前覆盖常用无源、QFN、USIP 等少量类型，无料号联网下载。
+
+## 装配与板面
+
+基础和增强可追加 --dnp-bom bom.csv。只对明确的 DNP 位号隐藏完整实例及其模拟焊点，保留真实制板层，包括原始钢网开窗。没有 BOM 时不会猜测空贴。精细档使用 --bom 和 --cpl。三个模式都不修改源文件。manifest.json 中 source_groups 和 step_groups 统计处理前后的材质组数，suppressed 列出实际隐藏的位号。空贴清单与钢网是否合理仍需单独审核。
+
+原生装配以底面 Z=0 为基准。按三角面的法向和顶点位置分配阻焊材质，铣边、孔壁仍为 FR-4。实际渲染后的 actual.json 记录 mask_plane_mm2，表示板面基底面积，未扣除焊盘开窗。
 
 ## 曝光与高光
 

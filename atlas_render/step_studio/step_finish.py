@@ -15,7 +15,7 @@ def matte(p):
     a = np.array(p["hi"]) - p["lo"]
     large = max(a)
     if ref == "BOARD":
-        return "maskdeep" if color and color[2] > color[0] else "laminate"
+        return "laminate"  # Board face finish is geometric, independent of STEP colour.
     if re.match("J|CN", ref):
         if code == "ffffff":
             return "nylon"

@@ -4,7 +4,7 @@
 
 ## Environment
 
-V0.2 RC1 仅锁定 Windows x64、CPython 3.11、64 位解释器。安装使用当前项目下的两个虚拟环境，渲染器用独立进程运行。打开 PowerShell，在项目根目录执行命令。两套环境的 NumPy 版本不同，请勿合并 requirements。升级源代码后重新运行 Install.cmd 以重建 CLI 包。安装阶段需要足够的临时和缓存空间，建议至少预留 3 GiB，另计场景和渲染图。
+V0.2 RC2 仅锁定 Windows x64、CPython 3.11、64 位解释器。安装使用当前项目下的两个虚拟环境，渲染器用独立进程运行。打开 PowerShell，在项目根目录执行命令。两套环境的 NumPy 版本不同，请勿合并 requirements。升级源代码后重新运行 Install.cmd 以重建 CLI 包。安装阶段需要足够的临时和缓存空间，建议至少预留 3 GiB，另计场景和渲染图。
 
 Use 64-bit CPython 3.11 on Windows x64. The CLI installs a wheel into the geometry environment. Rerun the installer after a source update. Keep the Blender interpreter separate. Allow at least 3 GiB of free space for installation, caches and temporary files, plus output storage.
 
@@ -67,3 +67,11 @@ Run tests with the installed geometry interpreter and isolated mode. The geometr
 | 追溯原图 | 保留原始 job、Gerber、CPL、模型和可选 look。Keep the original inputs. A receipt is a local consistency check, not a digital signature. |
 
 出图后手工查看俯视、斜视和特写。分享前复核板名、位号、丝印、模型使用范围与本地日志。项目不会主动上传设计数据。
+
+## 原生装配回归
+
+按 README 三条 STEP 命令依次追加 `--out renders/basic`、`--out renders/enhanced`、`--out renders/fine`，保留样板的 BOM 参数。然后执行下列命令，逐个重开场景，检查 R7、板面和孔壁材质、相机、原件哈希及分享包。仅用于随附的原生样板。
+
+```powershell
+.\.atlas\studio\Scripts\python.exe -I -B tests/verify_native.py renders/basic renders/enhanced renders/fine
+```

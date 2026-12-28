@@ -24,6 +24,7 @@ def register(commands):
         description="\n".join(GUIDE.values()),
     )
     p.add_argument("assembly", type=Path)
+    p.add_argument("--dnp-bom", type=Path, help="Optional BOM for explicit DNP suppression in basic / enhanced mode")
     for key in ["gerber", "bom", "cpl", "parts", "out"]:
         p.add_argument("--" + key, type=Path)
     p.add_argument("--mode", choices=["auto", *GUIDE], default="auto")
@@ -65,6 +66,8 @@ def assemble(opts, out, geo, studio, environment):
     from .tabular import normalize, match
 
     mode = choose(opts.gerber, opts.bom, opts.cpl, opts.parts, opts.mode)
+    if mode == "fine" and opts.dnp_bom:
+        raise ValueError("精细档请只使用 --bom 和 --cpl，避免两份装配表冲突")
     print(GUIDE[mode], flush=True)
     if not find_spec("OCP"):
         raise ValueError("STEP reader required. Run Install.cmd --step.")
@@ -72,6 +75,7 @@ def assemble(opts, out, geo, studio, environment):
         "board.step": opts.assembly,
         "fab.zip": opts.gerber,
         "bom": opts.bom,
+        "dnp_bom": opts.dnp_bom,
         "cpl": opts.cpl,
         "parts.json": opts.parts,
     }
@@ -82,6 +86,8 @@ def assemble(opts, out, geo, studio, environment):
     print("[1/5] 检查输入和装配表", flush=True)
     hashes = {name: sha(p) for name, p in sources.items()}
     data = normalize(opts.bom, opts.cpl, opts.parts) if mode == "fine" else None
+    from .tabular import read, filter_population
+    population = data["bom"] if data else read(opts.dnp_bom, "BOM")[0] if opts.dnp_bom else {}
     if data:
         for msg in data["notes"]:
             print("提示 ·", msg, flush=True)
@@ -144,6 +150,15 @@ def assemble(opts, out, geo, studio, environment):
             p["names"][1].startswith("Board~") for p in parts
         ):
             raise ValueError("需要含 Board~ 板体的立创专业版装配 STEP，单个实体不适用")
+        receipt["source_groups"] = len(parts)
+        descriptor = json.loads((work / "raw.json").read_bytes())
+        parts, dropped = filter_population(parts, population, data["cpl"] if data else {})
+        if dropped:
+            descriptor["parts"] = parts
+            dump("raw.json", descriptor)
+            print("按 BOM 隐藏空贴模型", dropped, flush=True)
+        receipt["suppressed"] = dropped
+        receipt["population"] = "bom" if population else "as_exported"
         receipt["step_groups"] = len(parts)
         if data:
             visible = {

@@ -1,4 +1,4 @@
-# Atlas Render　·　0.2 RC1
+# Atlas Render　·　0.2 RC2
 
 **中文** · [English](README.en.md)
 
@@ -13,7 +13,7 @@
 3. 点击 **结果目录**，用 `actual.png` 看图，用 `scene.blend` 调整场景。`share.zip` 只含清理过文本元数据的成图。板上图案、丝印和顶标仍然可见。
 4. 换成自己的板时点 **使用自己的板**，选择合适档位和文件。先点 **仅检查** 核对资料，再选预览或正式图。底面数据按顶视坐标提供，不要预镜像。
 
-示例以 2026-12-28 的最终归档为依据。板框、钻孔、底面制板图和器件位置来自该版主板，STEP 中的器件是独立重建的外观示意。仅包含渲染所需的底面装配资料。[样板来源与限制](samples/FOC_Pocket2/README.md)
+样板直接使用立创专业版的原生装配 STEP，含可掰尾板。三档共用同一台 82 mm 相机。原件保留 R7，渲染时按 BOM 空贴。查看[样板来源与限制](samples/FOC_Pocket2/README.md)。
 
 ## 手里有哪些文件，就从哪一档开始
 
@@ -25,6 +25,16 @@
 | 装配 STEP | 基础 + Gerber ZIP（含钻孔） | 增强 + BOM、CPL，可选顶标 JSON |
 | 看板形、插座朝向和器件外形 | 按底层制板数据还原铜纹、阻焊开窗和丝印 | 核对位号与空贴状态，细分封装材质和焊锡外观 |
 
+### 简化模型与原生装配对照
+
+| RC1 · 简化外形 | RC2 · 立创原生装配 |
+|---|---|
+| ![简化版](docs/images/pocket2/previous.png) | ![原生版](docs/images/pocket2/fine.png) |
+
+重点看左侧 J6 插口下方的丝印、上方 J2 的引脚和左侧电源模块。原生模型保留库里的开口和固定结构。焊点及顶标为示意。两图均为精细预览，观察方向一致，按装配边界自动取景。
+
+基础与增强档可选填 BOM 来隐藏明确标为空贴的器件。省略 --dnp-bom 时保留 STEP 原装配。精细档直接读 --bom，核对 CPL 后执行。板面按几何分配阻焊，孔壁与铣边保留基材颜色。
+
 ### 命令行复现三档
 
 在项目根目录打开 PowerShell。安装与检查执行一次，再任选一条出图命令。示例使用同一版资料，顶标文件可省略。第三条使用正式档。
@@ -33,8 +43,8 @@
 .\Install.cmd --step
 .\atlas.cmd doctor --step
 $p = ".\samples\FOC_Pocket2"
-.\atlas.cmd step "$p\board.step"
-.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip"
+.\atlas.cmd step "$p\board.step" --dnp-bom "$p\bom.csv"
+.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --dnp-bom "$p\bom.csv"
 .\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --bom "$p\bom.csv" --cpl "$p\cpl.csv" --parts "$p\parts.json" --quality final
 ```
 
@@ -79,7 +89,7 @@ $p = ".\samples\FOC_Pocket2"
 
 ### 运行 ARC 36
 
-V0.2 RC1 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地短路径，双击 **Demo.cmd**。首次运行会安装依赖，然后输出正面斜视、俯视和 J1 特写。根据终端提示打开结果目录里的 `index.html`，无需网页服务。
+V0.2 RC2 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地短路径，双击 **Demo.cmd**。首次运行会安装依赖，然后输出正面斜视、俯视和 J1 特写。根据终端提示打开结果目录里的 `index.html`，无需网页服务。
 
 也可以使用 PowerShell 一次看完正、反面和裸板。
 
@@ -131,8 +141,8 @@ V0.2 RC1 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地�
 
 `verify` 会重新读取输入，核对 CAM 开窗与三角网格、图像、场景和检查记录。样板可直接用 `.\atlas.cmd verify renders/first/top`。自定义任务须同时提供原始 `--job` 和用过的 `--look`。哈希用来发现内容变化，不能证明源数据本身正确。
 
-V0.2 RC1 每个场景生成一个板面，支持常见被动件、QFN、晶体、电感与局部 STEP、二进制 STL 或 NPZ 模型。近似材质、锡量和模型不替代实物、原厂尺寸及生产检查。只处理可信输入。
+V0.2 RC2 每个场景生成一个板面，支持常见被动件、QFN、晶体、电感与局部 STEP、二进制 STL 或 NPZ 模型。近似材质、锡量和模型不替代实物、原厂尺寸及生产检查。只处理可信输入。
 
 ## 版本与授权
 
-0.2.0rc1 为私有候选版。代码与 ARC 36 样板采用 [GPL-3.0-only](LICENSE)。FOC_Pocket2 硬件、板上 Logo、样板与展示图单独保留权利，当前供授权预览者本地验证。请参阅[样板说明](samples/FOC_Pocket2/README.md)与[依赖声明](THIRD_PARTY.md)。请勿直接公开本分支。
+0.2.0rc2 为私有候选版。代码与 ARC 36 样板采用 [GPL-3.0-only](LICENSE)。FOC_Pocket2 硬件、板上 Logo、样板与展示图单独保留权利，当前供授权预览者本地验证。请参阅[样板说明](samples/FOC_Pocket2/README.md)与[依赖声明](THIRD_PARTY.md)。请勿直接公开本分支。

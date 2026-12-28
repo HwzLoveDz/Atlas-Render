@@ -185,6 +185,18 @@ for p in desc["parts"]:
     verts, ix = np.unique(v.round(6), axis=0, return_inverse=True)
     ob = mesh(name, verts.tolist(), ix.reshape(-1)[f].tolist(), mat.get(role) or basic(name, c))
     ob["role"] = role
+    if ref == "Board":
+        # Same assembly plane as layers.py. Never colour bevels or routed walls.
+        ob.data.materials.append(mat["maskdeep"])
+        area = 0.0
+        for face in ob.data.polygons:
+            if abs(face.normal.z) > 0.99999 and all(
+                abs(ob.data.vertices[i].co.z) < 1e-5 for i in face.vertices
+            ):
+                face.material_index = 1
+                area += face.area
+        report["mask_plane_mm2"] = report.get("mask_plane_mm2", 0.0) + area
+        ob.data.update()
     if fine and ref in refs:
         ob["mpn"] = refs[ref]["mpn"]
     if bw > 0 and ref != "Board":
@@ -196,6 +208,8 @@ for p in desc["parts"]:
         mod.limit_method = "ANGLE"
         mod.angle_limit = 0.78
         mod.harden_normals = True
+if report.get("mask_plane_mm2", 0) <= 0:
+    raise ValueError("未找到 Z=0 底面，请检查 STEP 导出原点")
 report["raw"] = h.hexdigest()
 hf = hashlib.sha256()
 for k, role in (

@@ -17,7 +17,7 @@ from tkinter import filedialog, ttk
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT / "samples" / "FOC_Pocket2"
-VERSION = "0.2.0rc1"
+VERSION = "0.2.0rc2"
 FIELDS = {
     "step": ("装配 STEP", "board.step", "*.step *.stp"),
     "gerber": ("制板 Gerber", "fab.zip", "*.zip"),
@@ -75,6 +75,8 @@ def command(paths, idx, quality, palette, profile, device, out, check=False):
         if k != "step":
             args.append("--" + k)
         args.append(val)
+    if idx < 2 and paths.get("bom", "").strip():
+        args.extend(["--dnp-bom", paths["bom"].strip().strip('"')])
     return (
         args
         + [
@@ -153,7 +155,7 @@ def perform(args, notify):
 class Studio:
     def __init__(self, root):
         self.root = root
-        root.title("Atlas Render   /   0.2 RC1")
+        root.title("Atlas Render   /   0.2 RC2")
         root.configure(bg=BG)
         root.minsize(924, 694)
         self.running = False
@@ -197,7 +199,7 @@ class Studio:
         top = tk.Frame(root, bg=BG)
         top.pack(fill="x", padx=24, pady=(14, 10))
         label(top, "ATLAS   /   RENDER", 14, MINT, True).pack(side="left")
-        label(top, "0.2 RC1     ·     Blender Cycles     /     本地渲染", 9, DIM).pack(side="right")
+        label(top, "0.2 RC2     ·     Blender Cycles     /     本地渲染", 9, DIM).pack(side="right")
         body = tk.Frame(root, bg=BG)
         body.pack(fill="both", expand=True, padx=24)
         left = tk.Frame(body, bg=CARD)
@@ -312,14 +314,14 @@ class Studio:
         for i, b in enumerate(self.tabs):
             b.config(bg=MINT if i == idx else EDGE, fg=BG if i == idx else FG)
         for i, (k, (e, b)) in enumerate(self.fields.items()):
-            state = "disabled" if self.demo or i >= (1, 2, 5)[idx] else "normal"
+            state = "disabled" if self.demo or (k != "bom" and i >= (1, 2, 5)[idx]) else "normal"
             e.config(state=state)
             b.config(state=state)
             e.xview_moveto(1)
         self.hint.config(
             text=(
-                "装配 STEP · 板形与器件",
-                "加入同版 Gerber ZIP · 走线与丝印",
+                "STEP · 可选 BOM 隐藏空贴",
+                "STEP + Gerber · 可选 BOM 隐藏空贴",
                 "再加 BOM、CPL · 位号与焊脚",
             )[idx]
         )

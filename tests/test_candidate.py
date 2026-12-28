@@ -63,7 +63,7 @@ class Contract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "R999"):
             match(normalize(self.b, self.c, None), {"C1"})
 
-    def test_dnp(self):
+    def test_unfiltered_dnp_rejected(self):
         with self.assertRaisesRegex(ValueError, "R7"):
             match(normalize(self.b, self.c, None), {"C1", "R7"})
 
@@ -121,6 +121,7 @@ class Contract(unittest.TestCase):
             )
             opts = parser().parse_args(args[args.index("step") :])
             self.assertEqual(bool(opts.bom), i == 2)
+            self.assertEqual(bool(opts.dnp_bom), i < 2)
             self.assertEqual(bool(opts.gerber), i >= 1)
 
     def test_alternate(self):

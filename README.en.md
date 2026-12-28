@@ -1,4 +1,4 @@
-# Atlas Render　·　0.2 RC1
+# Atlas Render　·　0.2 RC2
 
 [中文](README.md) · **English**
 
@@ -13,7 +13,7 @@ Extract the entire repository to a short local path. Use 64-bit [Python 3.11](ht
 3. Click **结果目录** (Output) for `actual.png`, `scene.blend` and `share.zip`. The ZIP contains only the PNG, stripped of text metadata. Visible board markings remain.
 4. Click **使用自己的板** (Own board), select a mode and load your files. Click **仅检查** (Validate) before rendering. Supply bottom placements in top-view coordinates without mirroring.
 
-The sample uses the 2026-12-28 F + J5 board outline, holes, bottom artwork and placements. Its STEP file contains independently modeled illustrative components. Only relevant bottom assembly data is included. [Sample notes](samples/FOC_Pocket2/README.md)
+This is the original EasyEDA Pro STEP assembly with its breakaway tab. R7 is present in the export and omitted at render time using the BOM. [Sample notes](samples/FOC_Pocket2/README.md)
 
 ## Choose a mode by the files you have
 
@@ -25,6 +25,14 @@ One **FOC_Pocket2** with its breakaway tab, viewed from below with the same came
 | Assembly STEP | Basic + Gerber ZIP with drills | Enhanced + BOM and CPL, optional parts JSON |
 | Check board shape, socket orientation and component bodies | Restore bottom copper, mask openings and silkscreen from CAM | Check references and unpopulated parts, refine materials and solder |
 
+### Simplified vs native assembly
+
+| RC1 · illustrative | RC2 · native STEP |
+|---|---|
+| ![Previous](docs/images/pocket2/previous.png) | ![Native](docs/images/pocket2/fine.png) |
+
+Compare the J6 opening, J2 pins and power module in the Fine previews. Framing adapts slightly to the assembly bounds. Markings and solder are illustrative. Basic and Enhanced accept an optional --dnp-bom to hide explicitly unpopulated parts. Without it they keep the exported population. Fine uses --bom with --cpl. The mask follows the board plane while routed walls keep the laminate finish.
+
 ### Run the included board in PowerShell
 
 Install once from the project root and choose one of the three step commands. The third uses optional markings and final quality.
@@ -33,8 +41,8 @@ Install once from the project root and choose one of the three step commands. Th
 .\Install.cmd --step
 .\atlas.cmd doctor --step
 $p = ".\samples\FOC_Pocket2"
-.\atlas.cmd step "$p\board.step"
-.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip"
+.\atlas.cmd step "$p\board.step" --dnp-bom "$p\bom.csv"
+.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --dnp-bom "$p\bom.csv"
 .\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --bom "$p\bom.csv" --cpl "$p\cpl.csv" --parts "$p\parts.json" --quality final
 ```
 
@@ -79,7 +87,7 @@ All three images are native renders of [ARC 36](atlas_render/examples/arc36) at 
 
 ### Run ARC 36
 
-V0.2 RC1 targets **Windows x64 with 64-bit CPython 3.11**. Extract the project to a short local path and double-click **Demo.cmd**. The first run installs the dependencies, then renders the top hero, plan view and J1 close-up. Open the printed `index.html` path directly from disk. No web server is needed.
+V0.2 RC2 targets **Windows x64 with 64-bit CPython 3.11**. Extract the project to a short local path and double-click **Demo.cmd**. The first run installs the dependencies, then renders the top hero, plan view and J1 close-up. Open the printed `index.html` path directly from disk. No web server is needed.
 
 For a collection with both faces and the bare PCB, use PowerShell.
 
@@ -131,8 +139,8 @@ The offline `index.html` viewer has a shot selector, actual-pixel zoom and Chine
 
 `verify` rereads the sources and checks CAM openings against tessellated surfaces, images, scene and run records. Try `.\atlas.cmd verify renders/first/top`. For custom renders supply the original `--job` and any `--look`. Hashes detect changes. They cannot establish that the original design was correct.
 
-V0.2 RC1 renders one face per scene. It supports common passives, QFNs, crystals, inductors and local STEP, binary STL or NPZ geometry. Material appearance, solder volume and generic body shapes are approximations. Check actual color, fit and manufacturing separately. Only use trusted inputs.
+V0.2 RC2 renders one face per scene. It supports common passives, QFNs, crystals, inductors and local STEP, binary STL or NPZ geometry. Material appearance, solder volume and generic body shapes are approximations. Check actual color, fit and manufacturing separately. Only use trusted inputs.
 
 ## License and status
 
-Private candidate 0.2.0rc1. Code and ARC 36 are licensed under [GPL-3.0-only](LICENSE). The FOC_Pocket2 hardware, logo, demo files and images remain separately reserved for authorized private testing. See [sample terms](samples/FOC_Pocket2/README.md) and [dependencies](THIRD_PARTY.md). Do not publish this branch.
+Private candidate 0.2.0rc2. Code and ARC 36 are licensed under [GPL-3.0-only](LICENSE). The FOC_Pocket2 hardware, logo, demo files and images remain separately reserved for authorized private testing. See [sample terms](samples/FOC_Pocket2/README.md) and [dependencies](THIRD_PARTY.md). Do not publish this branch.

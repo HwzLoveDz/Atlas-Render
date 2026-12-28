@@ -293,3 +293,23 @@ def match(data, visible):
             f"底面装配不一致。STEP 缺失 {sorted(want - lookup.keys())}，未计划或空贴却有模型 {sorted(lookup.keys() - want)}。请核对同版资料和 DNP。"
         )
     return lookup
+
+
+def filter_population(parts, bom, cpl):
+    """Remove only named DNP instances from the transient tessellation index."""
+    groups = {}
+    for part in parts:
+        name = part["names"][1]
+        ref = name.split("~", 1)[0].upper()
+        if ref == "BOARD" or bom.get(ref, {}).get("fit") != "DNP":
+            continue
+        groups.setdefault(ref, set()).add(name)
+    for ref, names in groups.items():
+        if len(names) != 1:
+            raise ValueError(f"空贴位号 {ref} 对应多个 STEP 实例")
+        if cpl.get(ref, {}).get("side") == "T" and any(
+            p["names"][1] in names and p["lo"][2] < -0.01 for p in parts
+        ):
+            raise ValueError(f"空贴位号 {ref} 的 CPL 顶面与 STEP 底面冲突")
+    removed = {name for names in groups.values() for name in names}
+    return [p for p in parts if p["names"][1] not in removed], sorted(groups)

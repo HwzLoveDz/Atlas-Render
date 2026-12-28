@@ -6,4 +6,4 @@
 *.zip binary
 *.npz binary
 *.stl binary
-*.step text eol=lf
+*.step binary
