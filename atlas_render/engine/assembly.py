@@ -159,7 +159,7 @@ def map_finish(art, items, mode):
                 raise ValueError(f"{ref}: check registration, multiple or missing mask openings")
             j = regions[0]
             if t.intersection(openings[j]).area < 0.55 * t.area:
-                raise ValueError(f"{ref}: paste mostly outside exposed metal")
+                raise ValueError(f"{ref}: 锡膏开口与裸露铜面重合不足 55%，请检查孔位、阻焊和钢网")
             if i is None and j in owners:
                 raise ValueError(f"{ref}: duplicate bare pad, verify DNP anchors")
             owners.setdefault(j, []).append((ref, t))

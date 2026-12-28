@@ -60,6 +60,7 @@ def convert(src, dst):
     data = {}
     items = []
     skipped = []
+    gaps = []
     for k in range(1, roots.Length() + 1):
         for names, shape, loc in walk(roots.Value(k), TopLoc_Location()):
             col = rgb(shape)
@@ -73,7 +74,18 @@ def convert(src, dst):
                 sub = TopLoc_Location()
                 poly = BRep_Tool.Triangulation_s(face, sub)
                 if poly is None:
-                    raise ValueError("Tessellation failed " + str(names))
+                    BRepMesh_IncrementalMesh(face, 0.002, False, 0.08, False)
+                    poly = BRep_Tool.Triangulation_s(face, sub)
+                    if poly is None:
+                        from OCP.GProp import GProp_GProps
+                        from OCP.BRepGProp import BRepGProp
+                        prop = GProp_GProps()
+                        BRepGProp.SurfaceProperties_s(face, prop)
+                        area = abs(prop.Mass())
+                        if not area <= 1e-10 or "Board~" in str(names) or len(gaps) >= 20:
+                            raise ValueError(f"模型曲面无法三角化 {names} {area} mm²，请检查 STEP")
+                        gaps.append([names[1].split("~")[0],area])
+                        continue
                 tr = loc.Multiplied(sub).Transformation()
                 verts, faces = parts.setdefault(color, ([], []))
                 n = len(verts) - 1
@@ -101,7 +113,7 @@ def convert(src, dst):
     np.savez(dst.with_suffix(".npz"), **data)
     dst.with_suffix(".json").write_text(
         json.dumps(
-            dict(sha=hashlib.sha256(src.read_bytes()).hexdigest(), parts=items, empty=skipped),
+            dict(sha=hashlib.sha256(src.read_bytes()).hexdigest(), parts=items, empty=skipped, small_faces=gaps),
             ensure_ascii=False,
         ),
         "utf8",

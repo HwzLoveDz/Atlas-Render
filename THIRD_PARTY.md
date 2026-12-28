@@ -1,8 +1,8 @@
 # Third-party dependencies
 
-## Candidate scope
+## Scope
 
-The software and the original ARC 36 sample are offered under GPL-3.0-only. The FOC_Pocket2 hardware fixture and related artwork have separate [private evaluation terms](samples/FOC_Pocket2/README.md). No license for a trademark, manufacturer asset collection or third-party board is implied.
+The software and the original ARC 36 sample are offered under GPL-3.0-only. The FOC_Pocket2 hardware fixture and related artwork have separate [sample notes](samples/FOC_Pocket2/README.md). No license for a trademark, manufacturer asset collection or third-party board is implied.
 
 The runtime installs upstream wheels, including bpy 4.5.3 (wheel metadata GPL-3.0), through pip. The STEP reader uses the cadquery-ocp wheels. The wrapper's metadata does not describe all embedded OCCT library terms. Retain upstream notices and review the corresponding source and redistribution obligations before shipping wheels, executables or an installer containing dependencies. The current source checkout contains no wheelhouse. Offline caches are for local testing.
 
@@ -11,7 +11,7 @@ The runtime installs upstream wheels, including bpy 4.5.3 (wheel metadata GPL-3.
 - [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
 
 
-Dependencies are installed locally from PyPI wheels. No runtime wheels, Blender installations, third-party board data, vendor model collections or external fonts are bundled in this repository. The sample board, its vector lettering and the socket geometry are produced by [the generator](tools/build_arc36.py).
+Dependencies are installed locally from PyPI wheels. No runtime wheels, Blender installations, standalone vendor libraries or external fonts are bundled in this repository. The ARC 36 sample board, its vector lettering and the socket geometry are produced by [the generator](tools/build_arc36.py).
 
 The table links to each pinned release. Names in the last column are short metadata hints only. Consult the license texts and notices in the selected wheel, including any bundled native libraries. The pinned release and SHA-256 are recorded in each lock file.
 

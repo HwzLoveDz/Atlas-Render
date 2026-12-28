@@ -13,17 +13,20 @@ HERE = Path(__file__).resolve().parent
 GUIDE = {
     "basic": "基础 · 装配 STEP 还原几何与材质。加同版 Gerber ZIP 可还原铜纹、焊盘与丝印。",
     "enhanced": "增强 · STEP + Gerber。加对应 BOM、CPL 与顶标资料可核对装配和器件外观。",
-    "fine": "精细 · 逐位号核对 BOM 与底面 CPL。顶标以所提供资料为准，焊锡为外观模拟。",
+    "fine": "精细 · 逐位号核对 BOM 与所选面 CPL。顶标以所提供资料为准，焊锡为外观模拟。",
 }
 
 
 def register(commands):
     p = commands.add_parser(
         "step",
-        help="Basic / Enhanced / Fine · EasyEDA STEP bottom view",
+        help="Basic / Enhanced / Fine · EasyEDA STEP top / bottom view",
         description="\n".join(GUIDE.values()),
     )
     p.add_argument("assembly", type=Path)
+    p.add_argument("--side", choices=["top", "bottom"], default="bottom")
+    p.add_argument("--azimuth", type=float, help="绕板方位角，0 从下向上看")
+    p.add_argument("--elevation", type=float, help="仰角 10–90 度")
     p.add_argument("--dnp-bom", type=Path, help="Optional BOM for explicit DNP suppression in basic / enhanced mode")
     for key in ["gerber", "bom", "cpl", "parts", "out"]:
         p.add_argument("--" + key, type=Path)
@@ -65,12 +68,17 @@ def sha(p):
 def assemble(opts, out, geo, studio, environment):
     from .tabular import normalize, match
 
+    if opts.elevation is not None and not 10 <= opts.elevation <= 90:
+        raise ValueError("仰角范围为 10 到 90 度")
+    if opts.azimuth is not None and not -360 <= opts.azimuth <= 360:
+        raise ValueError("方位角范围为 -360 到 360 度")
+    top = opts.side == "top"
     mode = choose(opts.gerber, opts.bom, opts.cpl, opts.parts, opts.mode)
     if mode == "fine" and opts.dnp_bom:
         raise ValueError("精细档请只使用 --bom 和 --cpl，避免两份装配表冲突")
     print(GUIDE[mode], flush=True)
     if not find_spec("OCP"):
-        raise ValueError("STEP reader required. Run Install.cmd --step.")
+        raise ValueError("缺少 STEP 读取器，请运行 Install.cmd --step。")
     files = {
         "board.step": opts.assembly,
         "fab.zip": opts.gerber,
@@ -85,7 +93,7 @@ def assemble(opts, out, geo, studio, environment):
     sources = {k: v.resolve(strict=True) for k, v in files.items() if v}
     print("[1/5] 检查输入和装配表", flush=True)
     hashes = {name: sha(p) for name, p in sources.items()}
-    data = normalize(opts.bom, opts.cpl, opts.parts) if mode == "fine" else None
+    data = normalize(opts.bom, opts.cpl, opts.parts, "T" if top else "B") if mode == "fine" else None
     from .tabular import read, filter_population
     population = data["bom"] if data else read(opts.dnp_bom, "BOM")[0] if opts.dnp_bom else {}
     if data:
@@ -98,14 +106,14 @@ def assemble(opts, out, geo, studio, environment):
             raise ValueError("请提供含钻孔的单板 Gerber ZIP")
         with zipfile.ZipFile(opts.gerber) as z:
             if sum(f.file_size for f in z.infolist()) > 256 * 1024**2:
-                raise ValueError("Oversized Gerber archive")
-            for ext in (".GBL", ".GBS", ".GBO", ".GBP", ".GKO"):
+                raise ValueError("制板包解压后超过 256 MiB，请仅保留单板所需文件")
+            for ext in ((".GTL", ".GTS", ".GTO", ".GTP", ".GKO") if top else (".GBL", ".GBS", ".GBO", ".GBP", ".GKO")):
                 if sum(f.upper().endswith(ext) for f in z.namelist()) != 1:
                     raise ValueError("Gerber 需要且只能有一份 " + ext)
             if not any(f.upper().endswith(".DRL") for f in z.namelist()):
                 raise ValueError("缺少公制钻孔 DRL")
     receipt = dict(
-        mode=mode,
+        mode=mode, side=opts.side, azimuth=opts.azimuth, elevation=opts.elevation,
         files=hashes,
         quality=opts.quality,
         device=opts.device,
@@ -143,7 +151,7 @@ def assemble(opts, out, geo, studio, environment):
                     f"{script} · {last[-1] if last else cp.returncode}。请核对导出的版次、层、单位和坐标。"
                 )
 
-        print("[2/5] 读取 STEP 装配与底面模型", flush=True)
+        print("[2/5] 读取 STEP 装配与所选面模型", flush=True)
         worker("read_step.py", "board.step", "raw")
         parts = json.loads((work / "raw.json").read_bytes())["parts"]
         if any(len(p["names"]) < 2 for p in parts) or not any(
@@ -152,11 +160,38 @@ def assemble(opts, out, geo, studio, environment):
             raise ValueError("需要含 Board~ 板体的立创专业版装配 STEP，单个实体不适用")
         receipt["source_groups"] = len(parts)
         descriptor = json.loads((work / "raw.json").read_bytes())
+        receipt["empty_shapes"] = sorted({n[1].split("~")[0] for n in descriptor.get("empty", []) if len(n)>1})
+        populated = {p["names"][1].split("~")[0] for p in parts}
+        missing = [k for k in receipt["empty_shapes"] if any(c.isdigit() for c in k) and k not in populated]
+        if missing:
+            warning = "STEP 包含无曲面的子项，请核对 " + ", ".join(missing)
+            print(warning,flush=True)
+            if data: data["notes"].append(warning)
+            else: receipt.setdefault("notes", []).append(warning)
+        receipt["small_faces"] = descriptor.get("small_faces", [])
+        if receipt["small_faces"]:
+            warning = "未能网格化的微小曲面（位号、平方毫米）" + str(receipt["small_faces"])
+            print(warning, flush=True)
+            if data: data["notes"].append(warning)
+            else: receipt.setdefault("notes", []).append(warning)
         parts, dropped = filter_population(parts, population, data["cpl"] if data else {})
-        if dropped:
+        if top:
+            import numpy as np
+            height = max(p["hi"][2] for p in parts if p["names"][1].startswith("Board~"))
+            # Rotate the transient assembly by 180 degrees about Y. CAM/CPL follow in layers.
+            with np.load(work / "raw.npz") as src:
+                arrays = dict(src)
+            for p in parts:
+                points = arrays[p["key"] + "v"]
+                points[:, 0] *= -1
+                points[:, 2] = height - points[:, 2]
+                p["lo"], p["hi"] = points.min(0).tolist(), points.max(0).tolist()
+            np.savez(work / "raw.npz", **arrays)
+            descriptor["top"] = True
+        if top or dropped:
             descriptor["parts"] = parts
             dump("raw.json", descriptor)
-            print("按 BOM 隐藏空贴模型", dropped, flush=True)
+            if dropped: print("按 BOM 隐藏空贴模型", dropped, flush=True)
         receipt["suppressed"] = dropped
         receipt["population"] = "bom" if population else "as_exported"
         receipt["step_groups"] = len(parts)
@@ -184,7 +219,7 @@ def assemble(opts, out, geo, studio, environment):
             if data:
                 match(data, films["bounds"])
                 if set(films["bounds"]) != set(films["refs"]):
-                    raise ValueError("BOM / CPL 与底面实装不匹配")
+                    raise ValueError("BOM / CPL 与所选面实装不匹配")
                 wrong = [
                     k
                     for k, v in films["refs"].items()
@@ -192,7 +227,7 @@ def assemble(opts, out, geo, studio, environment):
                 ]
                 if wrong:
                     raise ValueError(
-                        "底面坐标偏差过大 " + ", ".join(wrong) + "。请使用顶视坐标，不要预镜像。"
+                        "所选面坐标偏差过大 " + ", ".join(wrong) + "。请使用顶视坐标，不要预镜像。"
                     )
                 receipt.update(references=len(films["refs"]), dnp=films["dnp"], marks=films["marks"])
         worker("step_finish.py", ".")

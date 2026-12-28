@@ -1,8 +1,14 @@
-# Atlas Render　·　0.2 RC2
+# Atlas Render　·　0.2.0
 
 [中文](README.md) · **English**
 
 Render a PCB assembly in Blender Cycles, starting with a STEP file. Add fabrication and assembly data to recover copper, silkscreen, pad openings and package details. Rendering runs locally. Open the saved Blender scene to adjust materials, lights and camera.
+
+[60 s visual guide](docs/quickstart.mp4) · [Camera & inputs](docs/STEP-MODES.md) · [Tests](docs/TESTING.md)
+
+| Native assembly · top | Fabrication + placement · bottom |
+|---|---|
+| ![Top](docs/images/pocket2/top.png) | ![Bottom](docs/images/pocket2/fine.png) |
 
 ## First run · Windows x64
 
@@ -14,6 +20,14 @@ Extract the entire repository to a short local path. Use 64-bit [Python 3.11](ht
 4. Click **使用自己的板** (Own board), select a mode and load your files. Click **仅检查** (Validate) before rendering. Supply bottom placements in top-view coordinates without mirroring.
 
 This is the original EasyEDA Pro STEP assembly with its breakaway tab. R7 is present in the export and omitted at render time using the BOM. [Sample notes](samples/FOC_Pocket2/README.md)
+
+### Choose a face and camera
+
+Set **板面** (face), **方位** (azimuth, −360…360°) and **仰角** (elevation, 10…90°). Leave both angles blank for the original camera. Custom views use 0° and 60° for unspecified angles. The sample contains only bottom CAM and placement data. Use Basic for its top. For your own top, supply GTL/GTS/GTP/GTO, GKO and metric drills. Use the matching CPL in top coordinates.
+
+```powershell
+.\atlas.cmd step samples/FOC_Pocket2/board.step --side top --azimuth -25 --elevation 55 --dnp-bom samples/FOC_Pocket2/bom.csv
+```
 
 ## Choose a mode by the files you have
 
@@ -27,7 +41,7 @@ One **FOC_Pocket2** with its breakaway tab, viewed from below with the same came
 
 ### Simplified vs native assembly
 
-| RC1 · illustrative | RC2 · native STEP |
+| RC1 · illustrative | 0.2 · native STEP |
 |---|---|
 | ![Previous](docs/images/pocket2/previous.png) | ![Native](docs/images/pocket2/fine.png) |
 
@@ -87,7 +101,7 @@ All three images are native renders of [ARC 36](atlas_render/examples/arc36) at 
 
 ### Run ARC 36
 
-V0.2 RC2 targets **Windows x64 with 64-bit CPython 3.11**. Extract the project to a short local path and double-click **Demo.cmd**. The first run installs the dependencies, then renders the top hero, plan view and J1 close-up. Open the printed `index.html` path directly from disk. No web server is needed.
+V0.2.0 targets **Windows x64 with 64-bit CPython 3.11**. Extract the project to a short local path and double-click **Demo.cmd**. The first run installs the dependencies, then renders the top hero, plan view and J1 close-up. Open the printed `index.html` path directly from disk. No web server is needed.
 
 For a collection with both faces and the bare PCB, use PowerShell.
 
@@ -139,8 +153,8 @@ The offline `index.html` viewer has a shot selector, actual-pixel zoom and Chine
 
 `verify` rereads the sources and checks CAM openings against tessellated surfaces, images, scene and run records. Try `.\atlas.cmd verify renders/first/top`. For custom renders supply the original `--job` and any `--look`. Hashes detect changes. They cannot establish that the original design was correct.
 
-V0.2 RC2 renders one face per scene. It supports common passives, QFNs, crystals, inductors and local STEP, binary STL or NPZ geometry. Material appearance, solder volume and generic body shapes are approximations. Check actual color, fit and manufacturing separately. Only use trusted inputs.
+V0.2.0 renders one face per scene. It supports common passives, QFNs, crystals, inductors and local STEP, binary STL or NPZ geometry. Material appearance, solder volume and generic body shapes are approximations. Check actual color, fit and manufacturing separately. Only use trusted inputs.
 
 ## License and status
 
-Private candidate 0.2.0rc2. Code and ARC 36 are licensed under [GPL-3.0-only](LICENSE). The FOC_Pocket2 hardware, logo, demo files and images remain separately reserved for authorized private testing. See [sample terms](samples/FOC_Pocket2/README.md) and [dependencies](THIRD_PARTY.md). Do not publish this branch.
+Code and ARC 36 use [GPL-3.0-only](LICENSE). See [sample scope](samples/FOC_Pocket2/README.md) and [dependencies](THIRD_PARTY.md).

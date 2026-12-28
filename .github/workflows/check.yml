@@ -1,0 +1,18 @@
+name: Windows regression
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -I -B -X utf8 install.py --step
+      - run: .\atlas.cmd doctor --step
+      - run: .\.atlas\geo\Scripts\python.exe -I -B -X utf8 -m unittest discover -s tests
+      - run: .\atlas.cmd step samples/FOC_Pocket2/board.step --side top --check --out renders/topcheck
+      - run: .\atlas.cmd step samples/FOC_Pocket2/board.step --gerber samples/FOC_Pocket2/fab.zip --bom samples/FOC_Pocket2/bom.csv --cpl samples/FOC_Pocket2/cpl.csv --check --out renders/finecheck

@@ -30,7 +30,12 @@ def drill(z):
             if l.startswith("X"):
                 hit = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)", l)
                 if hit is None:
-                    raise ValueError("unsupported Excellon slot")
+                    slot = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)G85X(-?[\d.]+)Y(-?[\d.]+)",l)
+                    if not slot:
+                        raise ValueError("无法解析钻槽，请使用公制 G85")
+                    x,y,u,w=map(float,slot.groups())
+                    holes.append(sh.LineString([(x,y),(u,w)]).buffer(d/2,quad_segs=16))
+                    continue
                 x, y = map(float, hit.groups())
                 holes.append(Point(x, y).buffer(d / 2, quad_segs=16))
                 if "Via" in n:
@@ -43,6 +48,10 @@ def drill(z):
 def convert():
     a = np.load("raw.npz")
     desc = json.loads(Path("raw.json").read_bytes())
+    top = desc.get("top", False)
+    def orient(g):
+        from shapely.affinity import scale
+        return scale(g, xfact=-1, origin=(0, 0)) if top else g
     bounds = {}
     slices = []
     for p in desc["parts"]:
@@ -62,12 +71,21 @@ def convert():
     out = {}
     meta = {"bounds": bounds}
     with ZipFile("fab.zip") as z:
-        outline = geo(z, "GKO")
+        # GKO stroke width is not part of the routed dimensions.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
+        from fab import outline as routed_outline, gg, MM
+        from camlib import grab
+        layer = gg.GerberFile.from_string(z.read(grab(z, "GKO")).decode("utf8"))
+        outline = orient(routed_outline([p for o in layer.objects for p in o.to_primitives(MM)]))
         err = max(abs(x - y) for x, y in zip(outline.bounds, body.bounds))
         if err > 0.08:
-            raise ValueError(f"Outline mismatch {err} mm")
+            raise ValueError(f"板框中心线和 STEP 边界偏差 {err} mm")
         drills, via, pth = drill(z)
-        gb, opening, paste, silk = [geo(z, t) for t in ("GBL", "GBS", "GBP", "GBO")]
+        if top:
+            drills = orient(drills)
+            via, pth = ([(-x,y,d) for x,y,d in rows] for rows in (via,pth))
+        layers = ("GTL","GTS","GTP","GTO") if top else ("GBL","GBS","GBP","GBO")
+        gb, opening, paste, silk = [orient(geo(z, t)) for t in layers]
     meta.update(
         edge_delta_mm=err,
         via=via,
@@ -81,22 +99,23 @@ def convert():
     meta["pads"] = [list(g.bounds) for g in pb if g.area > 0.001]
     meta["paste_coverage"] = round(paste.intersection(pads).area / paste.area, 5)
     if meta["paste_coverage"] < 0.95:
-        raise ValueError("paste registration failed")
+        raise ValueError(f"锡膏与开窗内铜面重合率 {meta['paste_coverage']:.2%}，要求至少 95%。请核查钢网、孔位、板面和版次")
     if Path("tables.json").exists():
         spec=json.loads(Path("tables.json").read_bytes())
         bom,cpl=spec['bom'],spec['cpl']
         refs={}
-        dnps=sorted(k for k,b in bom.items() if b["fit"]=="DNP" and cpl.get(k,{}).get("side","B")=="B")
+        dnps=sorted(k for k,b in bom.items() if b["fit"]=="DNP" and cpl.get(k,{}).get("side","T" if top else "B")==("T" if top else "B"))
         for ref in bounds:
             c=cpl[ref.upper()]
             b=bom[ref.upper()]
             xy = np.array([float(c["x_mm"]), float(c["y_mm"])])
+            if top: xy[0] *= -1
             dev = float(np.linalg.norm(np.mean(bounds[ref], axis=0)[:2] - xy))
             refs[ref] = dict(
                 mpn=b["mpn"],
                 package=b["package"],
                 xy=xy.tolist(),
-                deg=float(c["deg"]),
+                deg=float(c["deg"]) * (-1 if top else 1),
                 offset=round(dev, 4),
             )
         meta.update(refs=refs, dnp=dnps, marks=spec["marks"])

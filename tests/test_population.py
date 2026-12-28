@@ -33,3 +33,8 @@ class AssemblyTests(unittest.TestCase):
     def test_sample_has_unfiltered_part(self):
         path = Path(__file__).resolve().parents[1] / "samples/FOC_Pocket2/board.step"
         self.assertIn(b"PRODUCT('R7~", path.read_bytes())
+
+    def test_reverse_conflict(self):
+        parts=[dict(group("Board~a",0),hi=[1,1,1]),dict(group("R7~a",1),hi=[1,1,1.5])]
+        with self.assertRaises(ValueError):
+            filter_population(parts,self.bom,{"R7":{"side":"B"}})

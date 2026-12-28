@@ -1,8 +1,14 @@
-# Atlas Render　·　0.2 RC2
+# Atlas Render　·　0.2.0
 
 **中文** · [English](README.en.md)
 
 从一份装配 STEP 开始，用 Blender Cycles 拍一张 PCB 产品图。加上同版制板和贴装资料，就能把铜纹、丝印、焊盘和器件细节逐步还原。渲染在本机完成，灯光、相机和材质都能在 Blender 里继续调整。
+
+[一分钟上手 · 无声图解视频](docs/quickstart.mp4) · [拍摄设置与输入](docs/STEP-MODES.md) · [测试方法](docs/TESTING.md)
+
+| 顶面 · 原生装配 | 底面 · 制板与贴装数据 |
+|---|---|
+| ![顶面](docs/images/pocket2/top.png) | ![底面](docs/images/pocket2/fine.png) |
 
 ## 第一次使用 · Windows x64
 
@@ -14,6 +20,16 @@
 4. 换成自己的板时点 **使用自己的板**，选择合适档位和文件。先点 **仅检查** 核对资料，再选预览或正式图。底面数据按顶视坐标提供，不要预镜像。
 
 样板直接使用立创专业版的原生装配 STEP，含可掰尾板。三档共用同一台 82 mm 相机。原件保留 R7，渲染时按 BOM 空贴。查看[样板来源与限制](samples/FOC_Pocket2/README.md)。
+
+### 选择板面和机位
+
+启动页可以直接填方位角和仰角。留空沿用原来的底面斜视机位，切换到顶面也可复用这一机位。只改一个角度时，另一个默认取方位 0°、仰角 60°。自定义机位按器件边界取景。方位允许 −360° 到 360°，仰角允许 10° 到 90°。
+
+随附样板只带底层制板与贴装数据。看顶面请选基础档。自己的板可以用顶面三档，增强档需 GTL、GTS、GTP、GTO、GKO 和公制钻孔，精细档再加对应 BOM 和顶视坐标 CPL。
+
+```powershell
+.\atlas.cmd step samples/FOC_Pocket2/board.step --side top --azimuth -25 --elevation 55 --dnp-bom samples/FOC_Pocket2/bom.csv
+```
 
 ## 手里有哪些文件，就从哪一档开始
 
@@ -27,7 +43,7 @@
 
 ### 简化模型与原生装配对照
 
-| RC1 · 简化外形 | RC2 · 立创原生装配 |
+| RC1 · 简化外形 | 0.2 · 立创原生装配 |
 |---|---|
 | ![简化版](docs/images/pocket2/previous.png) | ![原生版](docs/images/pocket2/fine.png) |
 
@@ -89,7 +105,7 @@ $p = ".\samples\FOC_Pocket2"
 
 ### 运行 ARC 36
 
-V0.2 RC2 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地短路径，双击 **Demo.cmd**。首次运行会安装依赖，然后输出正面斜视、俯视和 J1 特写。根据终端提示打开结果目录里的 `index.html`，无需网页服务。
+V0.2.0 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地短路径，双击 **Demo.cmd**。首次运行会安装依赖，然后输出正面斜视、俯视和 J1 特写。根据终端提示打开结果目录里的 `index.html`，无需网页服务。
 
 也可以使用 PowerShell 一次看完正、反面和裸板。
 
@@ -141,8 +157,8 @@ V0.2 RC2 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地�
 
 `verify` 会重新读取输入，核对 CAM 开窗与三角网格、图像、场景和检查记录。样板可直接用 `.\atlas.cmd verify renders/first/top`。自定义任务须同时提供原始 `--job` 和用过的 `--look`。哈希用来发现内容变化，不能证明源数据本身正确。
 
-V0.2 RC2 每个场景生成一个板面，支持常见被动件、QFN、晶体、电感与局部 STEP、二进制 STL 或 NPZ 模型。近似材质、锡量和模型不替代实物、原厂尺寸及生产检查。只处理可信输入。
+V0.2.0 每个场景生成一个板面，支持常见被动件、QFN、晶体、电感与局部 STEP、二进制 STL 或 NPZ 模型。近似材质、锡量和模型不替代实物、原厂尺寸及生产检查。只处理可信输入。
 
 ## 版本与授权
 
-0.2.0rc2 为私有候选版。代码与 ARC 36 样板采用 [GPL-3.0-only](LICENSE)。FOC_Pocket2 硬件、板上 Logo、样板与展示图单独保留权利，当前供授权预览者本地验证。请参阅[样板说明](samples/FOC_Pocket2/README.md)与[依赖声明](THIRD_PARTY.md)。请勿直接公开本分支。
+代码和 ARC 36 采用 [GPL-3.0-only](LICENSE)。另见[演示样板范围](samples/FOC_Pocket2/README.md)与[依赖说明](THIRD_PARTY.md)。

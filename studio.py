@@ -17,7 +17,7 @@ from tkinter import filedialog, ttk
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT / "samples" / "FOC_Pocket2"
-VERSION = "0.2.0rc2"
+VERSION = "0.2.0"
 FIELDS = {
     "step": ("装配 STEP", "board.step", "*.step *.stp"),
     "gerber": ("制板 Gerber", "fab.zip", "*.zip"),
@@ -55,7 +55,31 @@ def ready():
         return False
 
 
-def command(paths, idx, quality, palette, profile, device, out, check=False):
+def preflight(paths):
+    """Report the highest available file set before starting the heavy worker."""
+    have = {k for k, v in paths.items() if v.strip() and Path(v.strip().strip('"')).is_file()}
+    if "step" not in have:
+        return "缺装配 STEP，请导出带器件的立创专业版 STEP。"
+    if "gerber" not in have:
+        return "可用基础档 · 增强还需同版 Gerber ZIP（含钻孔）。"
+    missing = [k.upper() for k in ("bom","cpl") if k not in have]
+    if missing:
+        return "可用增强档 · 精细还缺 " + "、".join(missing)
+    return "精细档文件已齐 · 点「仅检查」核对板面、坐标和空贴。"
+
+
+def command(paths, idx, quality, palette, profile, device, out, check=False, side="bottom", az="", el=""):
+    extra = ["--side", side]
+    for flag, raw, low, high in [("--azimuth",az,-360,360),("--elevation",el,10,90)]:
+        if raw.strip():
+            try:
+                num = float(raw)
+                if not low <= num <= high: raise ValueError
+            except ValueError:
+                raise ValueError(f"{flag} 请输入 {low} 至 {high} 的角度")
+            extra += [flag, str(num)]
+    if side == "top" and idx and paths["gerber"] == str(ROOT / "samples/FOC_Pocket2/fab.zip"):
+        raise ValueError("样板仅含底层制板数据。看顶面请切到基础档，或选择自己的顶层资料。")
     args = [
         str(ROOT / ".atlas/geo/Scripts/python.exe"),
         "-I",
@@ -93,6 +117,7 @@ def command(paths, idx, quality, palette, profile, device, out, check=False):
             "--out",
             str(out),
         ]
+        + extra
         + (["--check"] if check else [])
     )
 
@@ -155,9 +180,9 @@ def perform(args, notify):
 class Studio:
     def __init__(self, root):
         self.root = root
-        root.title("Atlas Render   /   0.2 RC2")
+        root.title("Atlas Render   /   0.2.0")
         root.configure(bg=BG)
-        root.minsize(924, 694)
+        root.minsize(924, 766)
         self.running = False
         self.result = None
         self.q = queue.Queue()
@@ -199,7 +224,7 @@ class Studio:
         top = tk.Frame(root, bg=BG)
         top.pack(fill="x", padx=24, pady=(14, 10))
         label(top, "ATLAS   /   RENDER", 14, MINT, True).pack(side="left")
-        label(top, "0.2 RC2     ·     Blender Cycles     /     本地渲染", 9, DIM).pack(side="right")
+        label(top, "0.2.0     ·     Blender Cycles     /     本地渲染", 9, DIM).pack(side="right")
         body = tk.Frame(root, bg=BG)
         body.pack(fill="both", expand=True, padx=24)
         left = tk.Frame(body, bg=CARD)
@@ -250,6 +275,8 @@ class Studio:
             b = button(bar, "…", lambda key=k: self.pick(key))
             b.pack(side="right", padx=(5, 0))
             self.fields[k] = (entry, b)
+            entry.bind("<KeyRelease>", lambda _: self.detail.config(
+                text=preflight({k:v.get() for k,v in self.selected.items()})))
         label(right, "02    摄影设置", 11, FG, True).pack(fill="x", pady=(12, 6))
         grid = tk.Frame(right, bg=BG)
         grid.pack(fill="x")
@@ -267,6 +294,14 @@ class Studio:
             box.current(0)
             box.grid(row=i // 2, column=2 * (i % 2) + 1, padx=(0, 12), ipady=3)
             self.options.append(box)
+        for i, (title, values) in enumerate([("板面", ["底面","顶面"]),("方位 °", ["", "0","45","90","180","-45"]),("仰角 °", ["","30","45","60","75","90"])]):
+            row, col = 2+i//2, 2*(i%2)
+            label(grid,title,9,DIM).grid(row=row,column=col,pady=4)
+            ctrl = ttk.Combobox(grid, values=values, width=12, state="readonly" if not i else "normal")
+            ctrl.current(0)
+            ctrl.grid(row=row,column=col+1,padx=(0,12),ipady=2)
+            self.options.append(ctrl)
+        label(grid, "留空沿用原机位", 9, DIM).grid(row=3,column=2,columnspan=2)
         buttons = tk.Frame(right, bg=BG)
         buttons.pack(fill="x", pady=(14, 5))
         self.check = button(buttons, "仅检查", lambda: self.start(True))
@@ -326,7 +361,7 @@ class Studio:
             )[idx]
         )
         self.title.config(text="FOC_Pocket2   /   F + J5" if self.demo else "自定义装配")
-        self.subtitle.config(text=NAMES[idx] + "模式    /    底面斜视")
+        self.subtitle.config(text=NAMES[idx] + "模式    /    按摄影设置出图")
         self.show(
             ROOT / "docs/images/pocket2" / (["basic", "enhanced", "fine"][idx] + ".png")
             if self.demo
@@ -346,6 +381,7 @@ class Studio:
         p = filedialog.askopenfilename(filetypes=[(FIELDS[k][0], FIELDS[k][2])])
         if p:
             self.selected[k].set(p)
+            self.detail.config(text=preflight({k:v.get() for k,v in self.selected.items()}))
             self.fields[k][0].xview_moveto(1)
 
     def show(self, path, caption):
@@ -379,10 +415,11 @@ class Studio:
                 PROFILES[opt[2]],
                 opt[3],
                 out,
-                check,
+                check, "top" if opt[4]=="顶面" else "bottom", opt[5], opt[6],
             )
         except ValueError as e:
             self.status.config(text=str(e), fg="#ffad82")
+            self.detail.config(text=preflight({k:v.get() for k,v in self.selected.items()}))
             return
         self.running = True
         self.starttime = time.monotonic()
@@ -421,7 +458,7 @@ class Studio:
                 for b in (self.source, self.check, self.go, *self.tabs):
                     b.config(state="normal")
                 for opt in self.options:
-                    opt.config(state="readonly")
+                    opt.config(state="normal" if opt in self.options[5:] else "readonly")
                 self.mode(self.idx)
                 if k == "failed":
                     self.status.config(text="未完成 · 修正后可直接重试", fg="#ffad82")
@@ -461,6 +498,6 @@ class Studio:
 
 if __name__ == "__main__":
     app = tk.Tk()
-    app.geometry("1080x714")
+    app.geometry("1080x794")
     Studio(app)
     app.mainloop()

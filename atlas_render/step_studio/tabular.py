@@ -208,7 +208,7 @@ def read(p, kind):
                 raise ValueError(f"{where} 未知装配状态 {fit}，请使用 FIT、DNP 或 EXCLUDE")
         else:
             s = norm(rec["side"])
-            if s in ("bottom", "bottomlayer", "bot", "b", "底层", "底面", "背面", "bottomside"):
+            if s in ("bottom", "bottomlayer", "bot", "b", "底层", "所选面", "背面", "bottomside"):
                 rec["side"] = "B"
             elif s in ("top", "toplayer", "t", "顶层", "顶面", "正面", "topside"):
                 rec["side"] = "T"
@@ -253,25 +253,25 @@ def marks_file(p):
         ) from None
 
 
-def normalize(bom, cpl, parts):
+def normalize(bom, cpl, parts, side="B"):
     b, bn = read(bom, "BOM")
     c, cn = read(cpl, "CPL")
     marks = marks_file(parts)
     ignored = sorted(k for k, v in b.items() if v["fit"] == "EXCLUDE")
     wanted = {k for k, v in b.items() if v["fit"] == "FIT"}
     absent = wanted - c.keys()
-    missing = {k for k, v in c.items() if v["side"] == "B"} - b.keys()
+    missing = {k for k, v in c.items() if v["side"] == side} - b.keys()
     if absent or missing:
         raise ValueError(
             "BOM / CPL 位号不一致。缺少 CPL "
             + str(sorted(absent))
-            + "，底面缺少 BOM "
+            + "，所选面缺少 BOM "
             + str(sorted(missing))
-            + "。请给完整坐标或底面配对表。"
+            + "。请给完整坐标或所选面配对表。"
         )
-    bottom = {k for k in wanted if c[k]["side"] == "B"}
+    bottom = {k for k in wanted if c[k]["side"] == side}
     if not bottom:
-        raise ValueError("没有底面实装器件，请检查层名和装配列")
+        raise ValueError("没有所选面实装器件，请检查层名和装配列")
     for k in sorted(bottom):
         if not b[k]["mpn"]:
             raise ValueError(f"BOM {k} 缺少制造商料号")
@@ -279,7 +279,7 @@ def normalize(bom, cpl, parts):
             bn.append(f"BOM {k} 封装列为空，保留 STEP 外形，不替换封装材质。")
     for ref in marks:
         if ref.upper() not in bottom:
-            raise ValueError(f"顶标 {ref} 没有匹配的底面实装位号")
+            raise ValueError(f"顶标 {ref} 没有匹配的所选面实装位号")
     return dict(bom=b, cpl=c, bottom=sorted(bottom), marks=marks, excluded=ignored, notes=bn + cn)
 
 
@@ -290,7 +290,7 @@ def match(data, visible):
     want = set(data["bottom"])
     if want != set(lookup):
         raise ValueError(
-            f"底面装配不一致。STEP 缺失 {sorted(want - lookup.keys())}，未计划或空贴却有模型 {sorted(lookup.keys() - want)}。请核对同版资料和 DNP。"
+            f"所选面装配不一致。STEP 缺失 {sorted(want - lookup.keys())}，未计划或空贴却有模型 {sorted(lookup.keys() - want)}。请核对同版资料和 DNP。"
         )
     return lookup
 
@@ -304,9 +304,14 @@ def filter_population(parts, bom, cpl):
         if ref == "BOARD" or bom.get(ref, {}).get("fit") != "DNP":
             continue
         groups.setdefault(ref, set()).add(name)
+    board_top = max((p["hi"][2] for p in parts if p["names"][1].startswith("Board~") and "hi" in p), default=None)
     for ref, names in groups.items():
         if len(names) != 1:
             raise ValueError(f"空贴位号 {ref} 对应多个 STEP 实例")
+        if board_top is not None and cpl.get(ref, {}).get("side") == "B" and any(
+            p["names"][1] in names and p["hi"][2] > board_top + 0.01 for p in parts
+        ):
+            raise ValueError(f"空贴位号 {ref} 的 CPL 底面与 STEP 顶面冲突")
         if cpl.get(ref, {}).get("side") == "T" and any(
             p["names"][1] in names and p["lo"][2] < -0.01 for p in parts
         ):

@@ -2,6 +2,7 @@
 
 import hashlib
 import math
+import re
 import warnings
 import zipfile
 from pathlib import Path
@@ -147,6 +148,8 @@ def layers(cfg, base):
                 raise ValueError("Layer exceeds memory limit, adapt it separately.")
             selected[role] = entry.filename
             text = z.read(entry).decode(cfg.get("encoding", "utf-8-sig"))
+            if role.startswith("drill") and "G85" in text:
+                text = expand_slots(text)
             f = (
                 gg.ExcellonFile.from_string(text)
                 if role.startswith("drill")
@@ -236,3 +239,11 @@ def layers(cfg, base):
     return {k: face(sh.set_precision(v, 0.00005)) for k, v in art.items()}, dict(
         gerber_sha256=digest(archive), layers=selected, warnings=messages
     )
+
+
+def expand_slots(text):
+    """Expand absolute EasyEDA G85 slots into equivalent routed moves."""
+    if "METRIC" not in text or "ICI,ON" in text or "G91" in text:
+        raise ValueError("G85 需要公制绝对坐标")
+    xy = r"(X[-+]?[0-9.]+Y[-+]?[0-9.]+)"
+    return re.sub("^"+xy+"G85"+xy+r"\r?$", r"G00\1\nM15\nG01\2\nM16\nG05", text, flags=re.M)

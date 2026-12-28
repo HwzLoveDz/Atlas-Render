@@ -131,3 +131,32 @@ class Contract(unittest.TestCase):
         data = normalize(self.b, self.c, None)
         self.assertEqual(data["excluded"], ["J5"])
         self.assertTrue(any("C1" in v for v in data["notes"]))
+
+    def test_view_and_top_table(self):
+        self.c.write_text("ref,side,x_mm,y_mm,deg\nC1,T,0,0,0\n")
+        data = normalize(self.b,self.c,None,"T")
+        self.assertEqual(match(data, ["C1"]), {"C1":"C1"})
+        with self.assertRaises(ValueError):
+            normalize(self.b,self.c,None)
+        opts=parser().parse_args(["step","a.step","--side","top","--azimuth","-25","--elevation","65"])
+        self.assertEqual((opts.side,opts.azimuth,opts.elevation),("top",-25,65))
+
+    def test_g85_slot(self):
+        from atlas_render.engine.fab import expand_slots, gg, MM, region
+        text="M48\nMETRIC,TZ\nT01C0.6\n%\nT01\nX1.0Y2.0G85X2.0Y2.0\nM30\n"
+        primitives=[p for o in gg.ExcellonFile.from_string(expand_slots(text)).objects for p in o.to_primitives(MM)]
+        self.assertEqual(len(primitives),1)
+        for a,b in zip(region(primitives[0]).bounds,(0.7,1.7,2.3,2.3)):
+            self.assertAlmostEqual(a,b)
+        with self.assertRaises(ValueError): expand_slots(text.replace("METRIC","INCH"))
+
+    def test_preflight(self):
+        spec=importlib.util.spec_from_file_location("app",ROOT / "studio.py")
+        app=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(app)
+        paths={k:str(SAMPLE/v[1]) for k,v in app.FIELDS.items()}
+        self.assertIn("已齐",app.preflight(paths))
+        paths["bom"]=""
+        self.assertIn("BOM",app.preflight(paths))
+        with self.assertRaises(ValueError):
+            app.command(paths,0,"proof","green","balanced","AUTO",self.dir,el="nan")

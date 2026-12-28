@@ -11,10 +11,8 @@
 
 先核对 J2 在上、J4 在右、黑色 J6 靠左、底边 W / V / U 丝印可读。用这套样板练习时，建议先看基础档，加入制板图后观察走线、丝印、开窗，再核对精细档位号和焊料。请勿据此判断电气正确性、插接干涉、回流焊或生产质量。
 
-## 预览授权
+## 样板范围
 
-FOC_Pocket2 板级设计、Logo、展示图、上述样板文件和据此制作的样图不随软件代码授权。当前仅供本私有仓库的获授权成员在本地复制、修改和渲染以验证程序。未经权利人另行许可不公开分发、不用于制造。正式公开前须另行确认硬件、标识及图像许可，或从分发包移除相应内容。
+FOC_Pocket2 的样板文件用于运行、修改和复现渲染示例。软件 GPL 许可不覆盖硬件设计、个人 Logo 和展示图片。此处仅包含渲染所需的部分制板数据，不能直接投板。
 
-Private evaluation only. The software license excludes this hardware fixture, the logo and FOC_Pocket2 imagery. Authorized private reviewers may copy, modify and render the sample locally for testing. No public redistribution or manufacturing permission is granted.
-
-原生 STEP 含第三方器件库模型。软件许可不授予这些模型的再分发权。公开前单独核对或替换模型。
+The fixture supports local experimentation and reproduction of the example renders. The hardware, personal logo and images are separate from the software license. This is an incomplete fabrication set.

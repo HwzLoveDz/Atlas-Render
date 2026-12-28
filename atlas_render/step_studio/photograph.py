@@ -209,7 +209,7 @@ for p in desc["parts"]:
         mod.angle_limit = 0.78
         mod.harden_normals = True
 if report.get("mask_plane_mm2", 0) <= 0:
-    raise ValueError("未找到 Z=0 底面，请检查 STEP 导出原点")
+    raise ValueError("未找到所选板面，请检查 STEP 导出原点")
 report["raw"] = h.hexdigest()
 hf = hashlib.sha256()
 for k, role in (
@@ -302,7 +302,7 @@ cam = bpy.data.cameras.new("82mm")
 cam.lens = 82
 cam.sensor_width = 36
 cam.sensor_fit = "HORIZONTAL"
-o = bpy.data.objects.new("Locked bottom camera", cam)
+o = bpy.data.objects.new("Atlas camera", cam)
 s.collection.objects.link(o)
 s.camera = o
 o.matrix_world = Matrix(
@@ -314,6 +314,25 @@ o.matrix_world = Matrix(
     )
 )
 o.location = center + scale * (o.location + Vector((5, 0, 0)))
+if prepared.get("azimuth") is not None or prepared.get("elevation") is not None:
+    import math
+    az = math.radians(prepared["azimuth"] or 0)
+    el = math.radians(prepared["elevation"] or 60)
+    normal = Vector((math.sin(az)*math.cos(el), -math.cos(az)*math.cos(el), math.sin(el)))
+    right = Vector((math.cos(az), math.sin(az), 0))
+    up = normal.cross(right)
+    rot = Matrix((right, up, normal)).transposed().to_4x4()
+    # Fit each solid's bounds in the perspective frustum, including protruding plugs.
+    dist = 0
+    for part in desc["parts"]:
+        import itertools
+        for x,y,z in itertools.product(*zip(part["lo"], part["hi"])):
+            pt = Vector((-x,y,-z)) - center
+            radius = max(abs(pt.dot(right)), abs(pt.dot(up))*4/3)
+            dist = max(dist, pt.dot(normal) + radius * cam.lens / 18 * 1.09)
+    rot.translation = center + normal * dist
+    o.matrix_world = rot
+    cam.clip_end = max(1000, dist * 3)
 cam.dof.use_dof = True
 cam.dof.focus_distance = (center + Vector((0, -0.21, 0.68)) - o.location).length
 cam.dof.aperture_fstop = 0.104
