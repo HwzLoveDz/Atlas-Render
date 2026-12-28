@@ -1,0 +1,4 @@
+# Atlas Render 0.1.0 | CPython 3.11 / Windows x86-64 | step
+# SHA-256 of each wheel verified against the corresponding PyPI release.
+cadquery-ocp-novtk==7.9.3.1.1 --hash=sha256:46ca650c78372a05d91db79c66a4f28d5cd7ec674f5347ddbf94e927ef6e4090
+cadquery-ocp-proxy==7.9.3.1.1 --hash=sha256:ca4164ec4b54956d9fc3e68c67d555b5486cb963c2f71e18df005ba16b921c91

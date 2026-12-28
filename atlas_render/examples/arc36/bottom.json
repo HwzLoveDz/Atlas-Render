@@ -1,0 +1,122 @@
+{
+  "identity": "ARC 36 / A1 / bottom",
+  "side": "bottom",
+  "mode": "assembled",
+  "gerber": "arc36.zip",
+  "size_mm": [
+    36.0,
+    25.2
+  ],
+  "thickness_mm": 1.0,
+  "finish": "enig",
+  "palette": "green",
+  "custom_palette": [
+    "0f4b47",
+    "062b2c",
+    "0b3b3c"
+  ],
+  "placements": "placement.csv",
+  "xy_frame": "top",
+  "angle_frame": "top",
+  "expected_refs": [
+    "R20",
+    "C19",
+    "R21",
+    "C20",
+    "R22",
+    "C21",
+    "R23",
+    "C22",
+    "R24",
+    "C23",
+    "C24",
+    "C25",
+    "C26",
+    "C27",
+    "U3"
+  ],
+  "fitted": [
+    "R20",
+    "C19",
+    "C20",
+    "R22",
+    "C21",
+    "R23",
+    "C22",
+    "R24",
+    "C23",
+    "C24",
+    "C25",
+    "C26",
+    "C27",
+    "U3"
+  ],
+  "dnp": [
+    "R21"
+  ],
+  "tinned_only": [],
+  "overrides": {
+    "C19": {
+      "tone": 1
+    },
+    "C20": {
+      "tone": 2
+    },
+    "C21": {
+      "tone": 3
+    },
+    "C22": {
+      "tone": 4
+    },
+    "C23": {
+      "tone": 1
+    },
+    "C24": {
+      "tone": 2
+    },
+    "C25": {
+      "tone": 3
+    },
+    "C26": {
+      "tone": 4
+    },
+    "C27": {
+      "tone": 2
+    },
+    "U3": {
+      "kind": "qfn",
+      "body_mm": [
+        4,
+        4,
+        0.84
+      ],
+      "mark": "ARC\n18",
+      "pin1_local": [
+        -2.0,
+        2.0
+      ],
+      "window_mm": [
+        4.96,
+        4.96
+      ],
+      "apertures": 28
+    }
+  },
+  "notes": [
+    "Original visual calibration coupon. The traces are illustrative. Do not manufacture."
+  ],
+  "shots": {
+    "hero": {
+      "offset": [
+        -13,
+        -41,
+        68
+      ],
+      "roll": 6,
+      "depth": 0.135
+    },
+    "flat": {
+      "ortho": true
+    }
+  }
+}

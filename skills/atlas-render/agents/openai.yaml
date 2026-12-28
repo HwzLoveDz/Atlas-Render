@@ -1,0 +1,4 @@
+interface:
+  display_name: "Atlas Render"
+  short_description: "Render and verify PCB photos from manufacturing data"
+  default_prompt: "Use $atlas-render to prepare and verify this PCB using the local Atlas Render CLI, then share an offline gallery."

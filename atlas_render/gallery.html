@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Atlas Render · Studio</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#101417;--text:#f2f5f5;--dim:#a5afb4;--divider:#2c3439;--accent:#95f2d4;--mono:'Cascadia Code','SFMono-Regular',Consolas,monospace;font:15px/1.55 'Segoe UI Variable',system-ui,'Microsoft YaHei UI',sans-serif;color:var(--text);background:var(--bg)}
+body{margin:0} button,a{color:inherit;outline-offset:4px}button{font:inherit;cursor:pointer;border:0;background:none;padding:0}a{text-decoration:none}
+button:hover,a:hover{color:var(--accent)}:focus-visible{outline:2px solid var(--accent)}[hidden]{display:none!important}
+.shell{max-width:1990px;padding:0 clamp(18px,3vw,54px);margin:auto}
+header,.line,.bar,.row,.picbar,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:17px 0;border-bottom:1px solid var(--divider);margin-bottom:24px}
+.brand{display:flex;align-items:center;gap:11px;font-size:20px;letter-spacing:-.6px;font-weight:620}
+.brand svg{color:var(--accent);width:36px;height:36px}
+.version,.minor,.counter,.kicker,.roll,.stat strong,.sum,.micro{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.version{font-size:12px;letter-spacing:.2px;font-weight:400;color:var(--dim);padding-top:4px}
+.minor,.kicker,.micro,footer{color:var(--dim);font-size:12px}
+.kicker{letter-spacing:2px;font-weight:500;color:var(--accent)}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(278px,23vw,360px);gap:clamp(22px,3vw,48px);align-items:start}
+.stage{min-width:0}
+#photo{display:block;position:relative;background:#1c2226;overflow:hidden;border-radius:9px;cursor:zoom-in;margin:0 auto;width:100%;height:min(70vh,calc((100vw - clamp(278px,23vw,360px) - 10vw)*.75));min-height:235px}
+#pic{object-fit:contain;width:100%;height:100%;display:block;user-select:none}
+#stub{display:grid;place-items:center;min-height:210px;height:100%;background:#182023;color:var(--dim)}
+.picbar{padding:14px 0;min-height:52px;flex-wrap:wrap;font-size:14px}
+.counter{color:var(--accent);font-size:13px;letter-spacing:.3px}
+#name{font-weight:600}
+.new{color:var(--dim);font-size:13px;border-bottom:1px dotted #5d7075}
+.icon{display:grid;place-items:center;width:32px;height:32px;font-size:21px;line-height:1;border:1px solid #394146;border-radius:50%}
+.icon:hover{border-color:var(--accent)}
+#reel{display:flex;gap:12px;overflow-x:auto;scrollbar-color:#43575f transparent;scrollbar-width:thin;padding:3px 3px 9px;margin:0 -3px}
+#reel button{flex:none;width:clamp(86px,7.1vw,132px);text-align:left;display:grid;gap:6px;font-size:12px;color:var(--dim)}
+#reel img,.blank{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;opacity:.72;transition:opacity .12s;border-radius:5px;background:#222a30}
+#reel button:hover img,#reel button[aria-pressed=true] img{opacity:1}
+#reel button[aria-pressed=true] :first-child{outline:2px solid var(--accent);outline-offset:1px}
+#reel button[aria-pressed=true]{color:var(--accent)}
+#reel span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+aside{min-width:0;padding-top:7px;overflow-wrap:anywhere}
+h1{font-size:clamp(23px,1.93vw,36px);font-weight:600;line-height:1.2;margin:12px 0 9px;letter-spacing:-.6px}
+#face{margin:0 0 16px;font-size:15px;color:var(--dim)}
+#dims{font:14px/1.5 var(--mono);color:#d9e3e7;margin:0}
+.section{border-top:1px solid var(--divider);padding:17px 0 16px}
+.section:first-of-type{margin-top:20px}
+h2{font-size:14px;font-weight:600;letter-spacing:.35px;margin:0 0 11px}
+.stats{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin:0 0 13px}
+.stat{display:grid;gap:1px}
+.stat strong{font-weight:400;color:#f4fafc;font-size:24px}
+.stat small{color:var(--dim);font-size:12px}
+dl{margin:0;display:grid;gap:7px;font-size:13px}
+.line{align-items:baseline}dt{color:var(--dim)}dd{margin:0;text-align:right;font:13px/1.5 var(--mono);max-width:65%}
+#links{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:13px;color:#c8e8e5}
+#links a,.new{display:inline-flex;gap:5px;align-items:baseline}
+#links a:after,.new:after{content:'↗';color:#80b09f}
+#alert{font-size:13px;color:#ffd48f;margin-bottom:12px}
+#notes{font-size:13px;color:var(--dim);margin:0;white-space:pre-line}
+footer{padding:15px 0 23px;margin-top:20px;border-top:1px solid var(--divider);flex-wrap:wrap}
+#zoom{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:none;padding:0;background:#0c1114;overflow:auto;overscroll-behavior:contain}
+#zoom img{cursor:zoom-out;display:block;max-width:none;margin:auto}
+#zoom button{position:fixed;top:14px;right:22px;background:#111b;font-size:28px;width:48px;height:48px}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:900px){
+main{grid-template-columns:minmax(0,1fr);gap:16px}
+header{padding:12px 0;margin-bottom:16px}.brand{font-size:17px}.brand svg{width:30px}
+#photo{height:auto;aspect-ratio:4/3;min-height:0}
+aside{display:grid;grid-template-columns:1fr 1fr;gap:16px}#titleblock,.section:last-child{grid-column:1/-1}
+.section:first-of-type{margin-top:0}.section{padding:12px 0}.stat strong{font-size:21px}
+#face{margin-bottom:7px}}
+@media(max-width:580px){aside{display:block}.section:first-of-type{margin-top:16px}.version{display:none}#picInfo{display:none}.row{gap:9px}.picbar .icon{width:29px;height:29px}.picbar{gap:6px}.new{font-size:12px}.micro{font-size:11px}h1{margin-top:6px}.minor{font-size:11px}#reel{gap:10px}header .minor{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header><div class="brand"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.7" d="m3 32 15-25q2-3 4 0l15 25m-25-13h15"/><circle cx="20" cy="29" r="2.9" fill="currentColor"/></svg>Atlas Render <span class="version">v__VERSION__</span></div>
+<div class="row"><span class="minor">PCB &nbsp; / &nbsp; CYCLES</span><button id="lang">EN</button></div></header>
+<main>
+<section class="stage">
+<button id="photo"><img id="pic" alt=""><span id="stub" hidden></span></button>
+<div class="picbar"><div class="row" aria-live="polite"><span class="counter" id="counter"></span><span id="name"></span><span id="picInfo" class="minor"></span></div>
+<div class="row"><a class="new" id="full" target="_blank" rel="noopener"></a><button id="prev" class="icon">←</button><button id="next" class="icon">→</button></div></div>
+<nav id="reel"></nav>
+</section>
+<aside>
+<div id="titleblock"><div class="kicker" id="badge"></div><h1 id="board"></h1><p id="face"></p><p id="dims"></p></div>
+<section class="section"><h2 id="assembly"></h2><div class="stats" id="stats"></div><dl id="population"></dl></section>
+<section class="section"><h2 id="render"></h2><dl id="metrics"></dl></section>
+<section class="section"><h2 id="source"></h2><div id="links"></div></section>
+<section class="section"><div id="alert"></div><p id="notes"></p></section>
+</aside>
+</main>
+<footer><span id="hint"></span><span id="sig" class="micro"></span></footer>
+</div>
+<dialog id="zoom"><img id="large" alt=""><button id="close" class="icon">×</button></dialog>
+<script>
+'use strict';
+const frames=__FRAMES__;
+const $=s=>document.getElementById(s), count=frames.length, pad=n=>String(n).padStart(2,'0');
+let en=false,cur=0;
+function tr(zh,eng){return en?eng:zh}
+function change(id,text){$(id).textContent=text}
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function face(f){return f.face==='bare'?tr(f.side==='bottom'?'底面裸板':'顶面裸板',f.side==='bottom'?'Bare underside':'Bare PCB'):f.face==='bottom'?tr('底面','Bottom'):tr('正面','Top')}
+function angle(f){return ({hero:tr('斜视','Hero'),flat:tr('俯视','Plan'),scene:tr('场景','Scene')})[f.shot]||(f.shot.startsWith('@')?f.shot.slice(1)+tr(' 特写',' macro'):f.shot)}
+function label(f){return face(f)+' · '+angle(f)}
+function lines(id,rows){const box=$(id);box.replaceChildren();for(const [key,value] of rows){const d=el('div','');d.className='line';d.append(el('dt',key),el('dd',value));box.append(d)}}
+function nav(){
+ document.documentElement.lang=en?'en':'zh-Hans';
+ change('lang',en?'中文':'EN');
+ change('assembly',tr('当前板面','Selected face'));change('render',tr('渲染参数','Render settings'));change('source',tr('文件','Artifacts'));
+ change('full',tr('打开原图','Open PNG'));change('stub',tr('仅导出了场景文件','Scene only'));
+ $('photo').setAttribute('aria-label',tr('查看原尺寸，点击退出','View actual pixels. Click to exit'));
+ $('prev').setAttribute('aria-label',tr('上一张','Previous'));$('next').setAttribute('aria-label',tr('下一张','Next'));
+ $('close').setAttribute('aria-label',tr('关闭','Close'));$('reel').setAttribute('aria-label',tr('视图','Views'));
+ change('hint',tr('← → 切换视图　·　点击大图看原尺寸　·　Esc 退出','← → Switch views   /   Click image for full size   /   Esc to return'));
+ $('reel').replaceChildren();
+ frames.forEach((f,i)=>{const b=el('button','');if(f.image){const im=new Image();im.alt='';im.src=f.image;b.append(im)}else{const blank=el('span','3D');blank.className='blank';b.append(blank)}
+ b.append(el('span',label(f)));b.title=f.title+'  /  '+label(f);b.addEventListener('click',()=>show(i));$('reel').append(b)});
+ if(count===1){$('prev').hidden=$('next').hidden=$('reel').hidden=true;change('hint',tr('外观预览','Appearance preview'))}
+}
+function show(index){
+ cur=(index+count)%count;
+ const f=frames[cur];
+ document.title=f.title+' · Atlas Render';change('counter',pad(cur+1)+' / '+pad(count));change('board',f.title);
+ change('badge',f.stage==='scene'?'SCENE ONLY':f.stage==='standard'?'FINAL  /  CYCLES':'PREVIEW  /  CYCLES');
+ change('name',label(f));change('picInfo',f.image?f.resolution.join(' × '):'');
+ change('face',face(f)+'  /  '+f.finish+'  /  '+f.mask.toUpperCase());change('dims',f.geometry.join(' × ')+' mm');
+ $('pic').hidden=$('full').hidden=$('photo').disabled=!f.image;$('stub').hidden=!!f.image;
+ if(f.image){$('pic').src=f.image;$('pic').alt=f.title+' '+label(f);$('full').href=f.image}
+ [...$('reel').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===cur)));
+ const active=$('reel').children[cur];
+ if(active)$('reel').scrollLeft=active.offsetLeft-$('reel').offsetLeft-($('reel').clientWidth-active.offsetWidth)/2;
+ $('stats').replaceChildren();
+ for(const [key,value] of [[tr('已装配','Fitted'),f.counts.fitted],[tr('空贴','DNP'),f.dnp.length],[tr('焊盘检查点','Pad checks'),f.probes]]){
+   const d=el('div','');d.className='stat';d.append(el('strong',value),el('small',key));$('stats').append(d)}
+ lines('population',[[tr('空贴位号','Unpopulated'),f.dnp.join(', ')||'—'],[tr('仅上锡','Solder only'),f.tin.join(', ')||'—'],[tr('孔 / 盖油过孔','Bores / tented vias'),f.counts.bores+' / '+f.counts.via_dimples]]);
+ lines('metrics',[[tr('分辨率','Resolution'),f.image?f.resolution.join(' × ')+' px':'—'],[tr('采样上限','Sample limit'),f.image?f.samples:'—'],[tr('引擎','Engine'),'Blender '+f.engine+'  /  '+f.device]]);
+ $('links').replaceChildren();
+ for(const [name,href] of [['Blender',f.blend],[tr('装配数据','Assembly'),f.board],[tr('渲染记录','Render report'),f.report],[tr('文件校验','File hashes'),f.receipt]]){
+   const a=el('a',name);a.href=href;a.target='_blank';a.rel='noopener';$('links').append(a)}
+ change('alert',f.warnings.join('\n'));$('alert').hidden=!f.warnings.length;
+ const demo=tr('ARC 36 是原创渲染样板。走线仅供展示，请勿投产。','ARC 36 is an original rendering sample. The routing is illustrative. Do not fabricate.');
+ const caution=tr('外观预览，尺寸与装配请以工程资料复核。','Appearance preview. Check fit against your engineering data.');
+ change('notes',f.example?demo:[...f.notes,caution].join('\n'));
+ change('sig','GERBER  /  SHA-256  '+f.hash.slice(0,16).toUpperCase()+'…');$('sig').title=f.hash;
+}
+$('photo').onclick=e=>{
+ const f=frames[cur];if(!f.image)return;
+ const box=$('pic').getBoundingClientRect(),ratio=Math.min(box.width/f.resolution[0],box.height/f.resolution[1]);
+ const x=f.resolution[0]/2+(e.detail?e.clientX-box.left-box.width/2:0)/ratio, y=f.resolution[1]/2+(e.detail?e.clientY-box.top-box.height/2:0)/ratio;
+ const z=$('zoom');$('large').alt=f.title+' '+label(f);$('large').src=f.image;$('large').width=f.resolution[0];$('large').height=f.resolution[1];z.showModal();
+ z.scrollTo(x-z.clientWidth/2,y-z.clientHeight/2);
+};
+$('zoom').onclick=()=>$('zoom').close();
+$('lang').onclick=()=>{en=!en;nav();show(cur)};
+$('prev').onclick=()=>show(cur-1);$('next').onclick=()=>show(cur+1);
+document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||$('zoom').open)return;
+const next={ArrowRight:cur+1,ArrowLeft:cur-1,Home:0,End:count-1}[e.key];if(typeof next==='number'){e.preventDefault();show(next)}});
+nav();show(0);
+</script>
+</body>
+</html>

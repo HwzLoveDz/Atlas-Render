@@ -1,0 +1,614 @@
+{
+  "identity": "ARC 36 / A1 / top",
+  "side": "top",
+  "mode": "assembled",
+  "gerber": "arc36.zip",
+  "size_mm": [
+    36.0,
+    25.2
+  ],
+  "thickness_mm": 1.0,
+  "finish": "enig",
+  "palette": "green",
+  "custom_palette": [
+    "0f4b47",
+    "062b2c",
+    "0b3b3c"
+  ],
+  "placements": "placement.csv",
+  "xy_frame": "top",
+  "angle_frame": "top",
+  "expected_refs": [
+    "U1",
+    "U2",
+    "J1",
+    "L1",
+    "C1",
+    "C3",
+    "C5",
+    "R1",
+    "R3",
+    "C2",
+    "C4",
+    "C6",
+    "R2",
+    "R4",
+    "C7",
+    "R5",
+    "R9",
+    "C8",
+    "R6",
+    "R10",
+    "C9",
+    "R7",
+    "R11",
+    "C10",
+    "R8",
+    "R12",
+    "C11",
+    "R13",
+    "C14",
+    "C12",
+    "R14",
+    "C15",
+    "C13",
+    "R15",
+    "C16",
+    "C17",
+    "R16",
+    "C18",
+    "R17",
+    "R18",
+    "R19",
+    "Y1"
+  ],
+  "fitted": [
+    "U1",
+    "U2",
+    "J1",
+    "L1",
+    "C1",
+    "C3",
+    "C5",
+    "R1",
+    "R3",
+    "C2",
+    "C4",
+    "C6",
+    "R2",
+    "R4",
+    "C7",
+    "R5",
+    "R9",
+    "C8",
+    "R6",
+    "R10",
+    "C9",
+    "R7",
+    "R11",
+    "C10",
+    "R12",
+    "C11",
+    "R13",
+    "C14",
+    "C12",
+    "R14",
+    "C15",
+    "C13",
+    "R15",
+    "C16",
+    "C17",
+    "R16",
+    "C18",
+    "R17",
+    "R18",
+    "Y1"
+  ],
+  "dnp": [
+    "R8"
+  ],
+  "tinned_only": [
+    "R19"
+  ],
+  "overrides": {
+    "U1": {
+      "kind": "qfn",
+      "body_mm": [
+        6,
+        6,
+        0.84
+      ],
+      "mark": "ATLAS\nARC36\n  A1",
+      "pin1_local": [
+        -3.0,
+        3.0
+      ],
+      "window_mm": [
+        6.96,
+        6.96
+      ],
+      "apertures": 44
+    },
+    "U2": {
+      "kind": "qfn",
+      "body_mm": [
+        3.5,
+        3.5,
+        0.84
+      ],
+      "mark": "P06",
+      "pin1_local": [
+        -1.75,
+        1.75
+      ],
+      "window_mm": [
+        4.46,
+        4.46
+      ],
+      "apertures": 24
+    },
+    "J1": {
+      "kind": "cad",
+      "bounds_mm": [
+        9.9,
+        4.794,
+        3.171
+      ],
+      "pads_mm": [
+        [
+          -2.5,
+          2.36
+        ],
+        [
+          -1.5,
+          2.36
+        ],
+        [
+          -0.5,
+          2.36
+        ],
+        [
+          0.5,
+          2.36
+        ],
+        [
+          1.5,
+          2.36
+        ],
+        [
+          2.5,
+          2.36
+        ],
+        [
+          -4.46,
+          -0.49
+        ],
+        [
+          4.46,
+          -0.49
+        ]
+      ],
+      "pieces": [
+        {
+          "file": "socket.npz",
+          "key": "floor",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "back",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "roof",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "side-1",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "key-1",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "runner-1",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "retainer-1",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "bracket-1",
+          "material": "ni_sn",
+          "bevel_mm": 0.035
+        },
+        {
+          "file": "socket.npz",
+          "key": "foot-1",
+          "material": "ni_sn",
+          "bevel_mm": 0.033
+        },
+        {
+          "file": "socket.npz",
+          "key": "lip-1",
+          "material": "ni_sn",
+          "bevel_mm": 0.02
+        },
+        {
+          "file": "socket.npz",
+          "key": "side1",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "key1",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "runner1",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "retainer1",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "bracket1",
+          "material": "ni_sn",
+          "bevel_mm": 0.035
+        },
+        {
+          "file": "socket.npz",
+          "key": "foot1",
+          "material": "ni_sn",
+          "bevel_mm": 0.033
+        },
+        {
+          "file": "socket.npz",
+          "key": "lip1",
+          "material": "ni_sn",
+          "bevel_mm": 0.02
+        },
+        {
+          "file": "socket.npz",
+          "key": "latch",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "frontLip",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "contact0",
+          "material": "ni_au",
+          "bevel_mm": 0.036
+        },
+        {
+          "file": "socket.npz",
+          "key": "tip0",
+          "material": "ni_au",
+          "bevel_mm": 0.047
+        },
+        {
+          "file": "socket.npz",
+          "key": "back0",
+          "material": "ni_sn",
+          "bevel_mm": 0.015
+        },
+        {
+          "file": "socket.npz",
+          "key": "tail0",
+          "material": "ni_sn",
+          "bevel_mm": 0.019
+        },
+        {
+          "file": "socket.npz",
+          "key": "web0",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "contact1",
+          "material": "ni_au",
+          "bevel_mm": 0.036
+        },
+        {
+          "file": "socket.npz",
+          "key": "tip1",
+          "material": "ni_au",
+          "bevel_mm": 0.047
+        },
+        {
+          "file": "socket.npz",
+          "key": "back1",
+          "material": "ni_sn",
+          "bevel_mm": 0.015
+        },
+        {
+          "file": "socket.npz",
+          "key": "tail1",
+          "material": "ni_sn",
+          "bevel_mm": 0.019
+        },
+        {
+          "file": "socket.npz",
+          "key": "web1",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "contact2",
+          "material": "ni_au",
+          "bevel_mm": 0.036
+        },
+        {
+          "file": "socket.npz",
+          "key": "tip2",
+          "material": "ni_au",
+          "bevel_mm": 0.047
+        },
+        {
+          "file": "socket.npz",
+          "key": "back2",
+          "material": "ni_sn",
+          "bevel_mm": 0.015
+        },
+        {
+          "file": "socket.npz",
+          "key": "tail2",
+          "material": "ni_sn",
+          "bevel_mm": 0.019
+        },
+        {
+          "file": "socket.npz",
+          "key": "web2",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "contact3",
+          "material": "ni_au",
+          "bevel_mm": 0.036
+        },
+        {
+          "file": "socket.npz",
+          "key": "tip3",
+          "material": "ni_au",
+          "bevel_mm": 0.047
+        },
+        {
+          "file": "socket.npz",
+          "key": "back3",
+          "material": "ni_sn",
+          "bevel_mm": 0.015
+        },
+        {
+          "file": "socket.npz",
+          "key": "tail3",
+          "material": "ni_sn",
+          "bevel_mm": 0.019
+        },
+        {
+          "file": "socket.npz",
+          "key": "web3",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "contact4",
+          "material": "ni_au",
+          "bevel_mm": 0.036
+        },
+        {
+          "file": "socket.npz",
+          "key": "tip4",
+          "material": "ni_au",
+          "bevel_mm": 0.047
+        },
+        {
+          "file": "socket.npz",
+          "key": "back4",
+          "material": "ni_sn",
+          "bevel_mm": 0.015
+        },
+        {
+          "file": "socket.npz",
+          "key": "tail4",
+          "material": "ni_sn",
+          "bevel_mm": 0.019
+        },
+        {
+          "file": "socket.npz",
+          "key": "web4",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        },
+        {
+          "file": "socket.npz",
+          "key": "contact5",
+          "material": "ni_au",
+          "bevel_mm": 0.036
+        },
+        {
+          "file": "socket.npz",
+          "key": "tip5",
+          "material": "ni_au",
+          "bevel_mm": 0.047
+        },
+        {
+          "file": "socket.npz",
+          "key": "back5",
+          "material": "ni_sn",
+          "bevel_mm": 0.015
+        },
+        {
+          "file": "socket.npz",
+          "key": "tail5",
+          "material": "ni_sn",
+          "bevel_mm": 0.019
+        },
+        {
+          "file": "socket.npz",
+          "key": "web5",
+          "material": "pa_black_matte",
+          "bevel_mm": 0.048
+        }
+      ],
+      "joint_z": 0.118
+    },
+    "L1": {
+      "kind": "inductor",
+      "body_mm": [
+        3.42,
+        2.98,
+        1.81
+      ],
+      "pitch_mm": 2.96,
+      "mark": "2R2",
+      "mark_mm": 0.53
+    },
+    "C1": {
+      "tone": 3
+    },
+    "C3": {
+      "tone": 1
+    },
+    "C5": {
+      "tone": 2
+    },
+    "C2": {
+      "tone": 4
+    },
+    "C4": {
+      "tone": 3
+    },
+    "C6": {
+      "tone": 3
+    },
+    "C7": {
+      "tone": 1
+    },
+    "C8": {
+      "tone": 2
+    },
+    "C9": {
+      "tone": 3
+    },
+    "C10": {
+      "tone": 4
+    },
+    "C11": {
+      "tone": 3
+    },
+    "C14": {
+      "tone": 3
+    },
+    "C12": {
+      "tone": 4
+    },
+    "C15": {
+      "tone": 3
+    },
+    "C13": {
+      "tone": 1
+    },
+    "C16": {
+      "tone": 3
+    },
+    "C17": {
+      "tone": 3
+    },
+    "C18": {
+      "tone": 4
+    },
+    "Y1": {
+      "kind": "crystal",
+      "body_mm": [
+        3.2,
+        2.5,
+        0.86
+      ],
+      "pads_mm": [
+        [
+          -1.24,
+          -0.91
+        ],
+        [
+          -1.24,
+          0.91
+        ],
+        [
+          1.24,
+          -0.91
+        ],
+        [
+          1.24,
+          0.91
+        ]
+      ],
+      "mark": "24.000"
+    }
+  },
+  "notes": [
+    "Original visual calibration coupon. The traces are illustrative. Do not manufacture."
+  ],
+  "shots": {
+    "hero": {
+      "offset": [
+        -13,
+        -41,
+        68
+      ],
+      "roll": 6,
+      "depth": 0.135
+    },
+    "flat": {
+      "ortho": true
+    },
+    "@J1": {
+      "offset": [
+        -10,
+        -36,
+        16
+      ],
+      "span": 14,
+      "depth": 0.22,
+      "target": [
+        9.7,
+        2.1,
+        1.54
+      ],
+      "roll": 4
+    }
+  }
+}

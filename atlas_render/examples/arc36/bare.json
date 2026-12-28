@@ -1,0 +1,21 @@
+{
+  "identity": "ARC 36 / A1 / bare",
+  "side": "top",
+  "mode": "bare",
+  "gerber": "arc36.zip",
+  "size_mm": [
+    36.0,
+    25.2
+  ],
+  "thickness_mm": 1.0,
+  "finish": "enig",
+  "palette": "green",
+  "custom_palette": [
+    "0f4b47",
+    "062b2c",
+    "0b3b3c"
+  ],
+  "notes": [
+    "Original visual calibration coupon. The traces are illustrative. Do not manufacture."
+  ]
+}

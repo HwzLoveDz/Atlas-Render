@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "atlas-render"
+version = "0.1.0"
+description = "Traceable PCB renders from Gerber, drill and placement data with Blender Cycles"
+requires-python = ">=3.11,<3.12"
+dependencies = ["numpy==2.4.6", "shapely==2.1.2", "gerbonara==1.5.0", "Pillow==12.3.0"]
+
+[project.optional-dependencies]
+step = ["cadquery-ocp-novtk==7.9.3.1.1"]
+
+[project.scripts]
+atlas-render = "atlas_render.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["atlas_render", "atlas_render.engine"]
+
+[tool.setuptools.package-data]
+atlas_render = ["gallery.html", "examples/arc36/*.json", "examples/arc36/*.csv", "examples/arc36/*.zip", "examples/arc36/*.npz"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 102
+
+[tool.ruff.lint]
+ignore = ["E402","E741"]
