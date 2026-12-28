@@ -4,8 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "atlas-render"
-version = "0.1.0"
-description = "Traceable PCB renders from Gerber, drill and placement data with Blender Cycles"
+version = "0.2.0rc1"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+description = "Local PCB renders from STEP assemblies, Gerber and placement data with Blender Cycles"
 requires-python = ">=3.11,<3.12"
 dependencies = ["numpy==2.4.6", "shapely==2.1.2", "gerbonara==1.5.0", "Pillow==12.3.0"]
 

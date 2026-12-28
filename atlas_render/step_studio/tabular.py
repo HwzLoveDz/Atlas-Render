@@ -1,0 +1,295 @@
+"""Normalize one trusted BOM/CPL pair before tessellating STEP. Never guess missing parts."""
+
+import csv
+import io
+import json
+import math
+import re
+import unicodedata
+import zipfile
+from xml.etree.ElementTree import ParseError
+
+from ..engine.tables import rows
+
+ALIASES = {
+    "ref": "ref|designator|reference|references|refdes|位号|器件位号|元件位号|元件编号",
+    "mpn": "mpn|manufacturer part|manufacturer part number|manufacturer part #|制造商料号|原生制造商料号|制造商型号|厂家型号|型号|物料型号|料号|part number",
+    "package": "package|footprint|封装|封装名称|供应商封装|封装名|封装型号",
+    "fit": "fit|装配|装配状态|是否贴装|贴装|是否装配|是否焊接|populate|fitted|dnp",
+    "side": "side|layer|层|层别|板面|所在层|贴装层|面",
+    "x_mm": "x|x_mm|mid x|center x|centre x|中心x|中心坐标x|x坐标|坐标x|参考点x|ref x|元件中心x",
+    "y_mm": "y|y_mm|mid y|center y|centre y|中心y|中心坐标y|y坐标|坐标y|参考点y|ref y|元件中心y",
+    "deg": "deg|rotation|angle|rot|角度|旋转角度|旋转|旋转角|贴装角度",
+}
+UNITS = {
+    "mm": 1.0,
+    "mil": 0.0254,
+    "in": 25.4,
+    "inch": 25.4,
+    "毫米": 1.0,
+    "英寸": 25.4,
+    "密耳": 0.0254,
+}
+
+
+def norm(s):
+    return re.sub(r"[\s_()°\[\]-]+", "", unicodedata.normalize("NFKC", str(s)).lower().strip())
+
+
+def measure(value, unit, where):
+    m = re.fullmatch(r"([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([a-z\u4e00-\u9fff]*)", value.lower().strip())
+    if not m or (m[2] and m[2] not in UNITS) or (unit and m[2] and UNITS[unit] != UNITS[m[2]]):
+        raise ValueError(f"{where} 坐标或单位冲突 {value!r}，请标明 mm、mil 或 in。")
+    v = float(m[1]) * UNITS[m[2] or unit or "mm"]
+    if not math.isfinite(v):
+        raise ValueError(f"{where} 非有限坐标")
+    return v
+
+
+def sheet(p):
+    if p.stat().st_size > 32 * 1024**2:
+        raise ValueError("表格大于 32 MiB，请只保留当前装配表")
+    if p.suffix.lower() == ".xlsx":
+        try:
+            return rows(p)
+        except (
+            ValueError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            ParseError,
+            zipfile.BadZipFile,
+        ) as exc:
+            raise ValueError(f"{p.name} 需要单工作表、无公式的 XLSX 或 CSV。{exc}") from exc
+    if p.suffix.lower() != ".csv":
+        raise ValueError(f"{p.name} 需要 CSV 或 XLSX")
+    raw = p.read_bytes()
+    try:
+        s = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            s = raw.decode("gb18030")
+        except UnicodeDecodeError:
+            raise ValueError(f"{p.name} 请另存为 UTF-8 CSV") from None
+    line = s.partition("\n")[0]
+    try:
+        return list(csv.reader(io.StringIO(s), delimiter=max(",;\t", key=line.count), strict=True))
+    except csv.Error as exc:
+        raise ValueError(f"{p.name} CSV 格式错误 {exc}") from exc
+
+
+def identify(header, key):
+    names = [norm(x) for x in ALIASES[key].split("|")]
+    candidates = []
+    for i, col in enumerate(header):
+        name = norm(col)
+        unit = ""
+        if key in ("x_mm", "y_mm"):
+            for suffix in UNITS:
+                if name.endswith(suffix) and name[: -len(suffix)] in names:
+                    unit = suffix
+                    name = name[: -len(suffix)]
+                    break
+        if key == "deg":
+            name = re.sub(r"(deg|度)$", "", name) if name.endswith("deg") and name != "deg" else name
+        if name in names:
+            candidates.append((names.index(name), i, unit))
+    if candidates:
+        candidates.sort()
+        if len(candidates) > 1 and candidates[0][0] == candidates[1][0]:
+            raise ValueError(f"重复表头 {key}")
+        return candidates[0][1:]
+
+
+def read(p, kind):
+    table = sheet(p)
+    if not table:
+        raise ValueError(f"{p.name} 文件为空")
+    cols = table[0]
+    bom = kind == "BOM"
+    fields = ["ref", "mpn", "package", "fit"] if bom else ["ref", "side", "x_mm", "y_mm", "deg"]
+    mapping = {k: identify(cols, k) for k in fields}
+    to_pcb = next(
+        (i for i, n in enumerate(cols) if norm(n) in ("topcb", "converttopcb", "转pcb", "转入pcb")),
+        None,
+    )
+    missing = [
+        k
+        + " / "
+        + {
+            "ref": "位号",
+            "mpn": "制造商料号",
+            "package": "封装",
+            "side": "层",
+            "x_mm": "中心X(mm)",
+            "y_mm": "中心Y(mm)",
+            "deg": "旋转角度",
+        }[k]
+        for k, v in mapping.items()
+        if not v and k != "fit"
+    ]
+    if missing:
+        raise ValueError(
+            f"{kind} {p.name} 缺列 "
+            + ", ".join(missing)
+            + f"。请参照 samples/FOC_Pocket2/{kind.lower()}.csv"
+        )
+    seen = {}
+    data = {}
+    notes = []
+    if bom and not mapping["fit"]:
+        notes.append("BOM 无装配列，表内位号均按实装核对；请显式标出 DNP。")
+    if not bom and not mapping["x_mm"][1] and not mapping["y_mm"][1]:
+        notes.append("CPL 无单位的数值按 mm 读取。")
+    for no, line in enumerate(table[1:], 2):
+        if not any(str(s).strip() for s in line):
+            continue
+        where = f"{kind} {p.name} 第 {no} 行"
+        rec = {
+            k: str(line[m[0]]).strip() if m and m[0] < len(line) else "" for k, m in mapping.items()
+        }
+        refs = re.split(r"[\s,，、;；]+", rec["ref"]) if bom else [rec["ref"]]
+        if not rec["ref"] or any(not re.fullmatch(r"[\w.+/-]+", x) for x in refs):
+            raise ValueError(f"{where} 请填写独立位号，BOM 合并位号用逗号分开")
+        if bom:
+            fit = rec["fit"].upper()
+            if (
+                to_pcb is not None
+                and to_pcb < len(line)
+                and norm(line[to_pcb]) in ("0", "no", "否", "false", "不转")
+            ):
+                fit = "EXCLUDE"
+            if mapping["fit"] and norm(cols[mapping["fit"][0]]) == "dnp":
+                if fit in ("YES", "Y", "TRUE", "1", "是", "X"):
+                    fit = "DNP"
+                elif fit in ("NO", "N", "FALSE", "0", "否"):
+                    fit = "装配"
+            if fit in (
+                "DNP",
+                "DNI",
+                "DNL",
+                "NOT FITTED",
+                "NO",
+                "N",
+                "FALSE",
+                "0",
+                "不装",
+                "不装配",
+                "不贴",
+                "不贴装",
+                "不焊接",
+                "空贴",
+                "否",
+                "未装",
+                "NC",
+            ):
+                rec["fit"] = "DNP"
+            elif fit in ("PCB自制", "外置带线探头", "EXCLUDE", "机械", "非贴装"):
+                rec["fit"] = "EXCLUDE"
+            elif fit in (
+                "",
+                "1",
+                "Y",
+                "TRUE",
+                "YES",
+                "是",
+                "装配",
+                "自备装配",
+                "贴装",
+                "实装",
+                "装",
+                "焊接",
+                "FIT",
+                "FITTED",
+                "SMT",
+            ):
+                rec["fit"] = "FIT"
+            else:
+                raise ValueError(f"{where} 未知装配状态 {fit}，请使用 FIT、DNP 或 EXCLUDE")
+        else:
+            s = norm(rec["side"])
+            if s in ("bottom", "bottomlayer", "bot", "b", "底层", "底面", "背面", "bottomside"):
+                rec["side"] = "B"
+            elif s in ("top", "toplayer", "t", "顶层", "顶面", "正面", "topside"):
+                rec["side"] = "T"
+            else:
+                raise ValueError(f"{where} 未知板面 {s}，请用 B 或 T")
+            for k in ("x_mm", "y_mm"):
+                rec[k] = measure(rec[k], mapping[k][1], where)
+            try:
+                deg = float(rec["deg"].rstrip("°度"))
+            except ValueError:
+                deg = math.nan
+            if not math.isfinite(deg):
+                raise ValueError(f"{where} 旋转角度应为有限数值")
+            rec["deg"] = deg
+        for ref in refs:
+            key = ref.upper()
+            if key in seen:
+                n, prev = seen[key]
+                raise ValueError(f"{where} 位号 {ref} 与第 {n} 行重复。{prev} ↔ {rec}")
+            seen[key] = (no, rec)
+            data[key] = dict(rec, ref=ref)
+    if not data:
+        raise ValueError(f"{p.name} 无数据行")
+    return data, notes
+
+
+def marks_file(p):
+    if not p:
+        return {}
+    try:
+        obj = json.loads(p.read_text(encoding="utf-8-sig"))
+        marks = obj["marks"]
+        if not isinstance(marks, dict) or any(
+            not isinstance(v, str) or not 0 < len(v) <= 10 or not v.isprintable()
+            for v in marks.values()
+        ):
+            raise ValueError
+        return marks
+    except (KeyError, TypeError, ValueError):
+        raise ValueError(
+            '顶标应为 JSON 对象，如 {"marks":{"U3":"CLG6"}}，每项限 1 至 10 个可打印字符'
+        ) from None
+
+
+def normalize(bom, cpl, parts):
+    b, bn = read(bom, "BOM")
+    c, cn = read(cpl, "CPL")
+    marks = marks_file(parts)
+    ignored = sorted(k for k, v in b.items() if v["fit"] == "EXCLUDE")
+    wanted = {k for k, v in b.items() if v["fit"] == "FIT"}
+    absent = wanted - c.keys()
+    missing = {k for k, v in c.items() if v["side"] == "B"} - b.keys()
+    if absent or missing:
+        raise ValueError(
+            "BOM / CPL 位号不一致。缺少 CPL "
+            + str(sorted(absent))
+            + "，底面缺少 BOM "
+            + str(sorted(missing))
+            + "。请给完整坐标或底面配对表。"
+        )
+    bottom = {k for k in wanted if c[k]["side"] == "B"}
+    if not bottom:
+        raise ValueError("没有底面实装器件，请检查层名和装配列")
+    for k in sorted(bottom):
+        if not b[k]["mpn"]:
+            raise ValueError(f"BOM {k} 缺少制造商料号")
+        if not b[k]["package"]:
+            bn.append(f"BOM {k} 封装列为空，保留 STEP 外形，不替换封装材质。")
+    for ref in marks:
+        if ref.upper() not in bottom:
+            raise ValueError(f"顶标 {ref} 没有匹配的底面实装位号")
+    return dict(bom=b, cpl=c, bottom=sorted(bottom), marks=marks, excluded=ignored, notes=bn + cn)
+
+
+def match(data, visible):
+    lookup = {x.upper(): x for x in visible}
+    if len(lookup) != len(visible):
+        raise ValueError("STEP 位号大小写重复")
+    want = set(data["bottom"])
+    if want != set(lookup):
+        raise ValueError(
+            f"底面装配不一致。STEP 缺失 {sorted(want - lookup.keys())}，未计划或空贴却有模型 {sorted(lookup.keys() - want)}。请核对同版资料和 DNP。"
+        )
+    return lookup

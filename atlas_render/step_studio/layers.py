@@ -3,7 +3,6 @@
 import sys
 import json
 import re
-import csv
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,7 +18,7 @@ def drill(z):
     v = []
     pth = []
     for n in z.namelist():
-        if not n.endswith(".DRL"):
+        if not n.upper().endswith(".DRL"):
             continue
         text = z.read(n).decode()
         if "METRIC" not in text:
@@ -39,11 +38,6 @@ def drill(z):
                 elif "NPTH" not in n:
                     pth.append((x, y, d))
     return sh.union_all(holes), v, pth
-
-
-def read(path):
-    with path.open("r", encoding="utf-8-sig") as f:
-        return {p["ref"]: p for p in csv.DictReader(f)}
 
 
 def convert():
@@ -88,21 +82,14 @@ def convert():
     meta["paste_coverage"] = round(paste.intersection(pads).area / paste.area, 5)
     if meta["paste_coverage"] < 0.95:
         raise ValueError("paste registration failed")
-    if Path("cpl.csv").exists():
-        bom = read(Path("bom.csv"))
-        cpl = read(Path("cpl.csv"))
-        spec = json.loads(Path("parts.json").read_bytes())
-        refs = {}
-        dnps = []
-        for ref, c in cpl.items():
-            if c["side"] != "B" or ref not in bom:
-                continue
-            b = bom[ref]
-            if "DNP" in b["fit"]:
-                dnps.append(ref)
-                continue
-            if ref not in bounds:
-                continue
+    if Path("tables.json").exists():
+        spec=json.loads(Path("tables.json").read_bytes())
+        bom,cpl=spec['bom'],spec['cpl']
+        refs={}
+        dnps=sorted(k for k,b in bom.items() if b["fit"]=="DNP" and cpl.get(k,{}).get("side","B")=="B")
+        for ref in bounds:
+            c=cpl[ref.upper()]
+            b=bom[ref.upper()]
             xy = np.array([float(c["x_mm"]), float(c["y_mm"])])
             dev = float(np.linalg.norm(np.mean(bounds[ref], axis=0)[:2] - xy))
             refs[ref] = dict(

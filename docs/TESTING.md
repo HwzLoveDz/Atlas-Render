@@ -4,7 +4,7 @@
 
 ## Environment
 
-V0.1 仅锁定 Windows x64、CPython 3.11、64 位解释器。安装使用当前项目下的两个虚拟环境，渲染器用独立进程运行。打开 PowerShell，在项目根目录执行命令。两套环境的 NumPy 版本不同，请勿合并 requirements。升级源代码后重新运行 Install.cmd 以重建 CLI 包。安装阶段需要足够的临时和缓存空间，建议至少预留 3 GiB，另计场景和渲染图。
+V0.2 RC1 仅锁定 Windows x64、CPython 3.11、64 位解释器。安装使用当前项目下的两个虚拟环境，渲染器用独立进程运行。打开 PowerShell，在项目根目录执行命令。两套环境的 NumPy 版本不同，请勿合并 requirements。升级源代码后重新运行 Install.cmd 以重建 CLI 包。安装阶段需要足够的临时和缓存空间，建议至少预留 3 GiB，另计场景和渲染图。
 
 Use 64-bit CPython 3.11 on Windows x64. The CLI installs a wheel into the geometry environment. Rerun the installer after a source update. Keep the Blender interpreter separate. Allow at least 3 GiB of free space for installation, caches and temporary files, plus output storage.
 
@@ -32,6 +32,13 @@ foreach ($group in 'geo','studio','step') {
 ```
 
 ## Release checks
+
+在此版本请优先执行完整回归，包含 STEP 模式表格核对与启动页命令检查。
+
+```powershell
+.\.atlas\geo\Scripts\python.exe -I -B -X utf8 -m unittest discover -s tests
+```
+
 
 ```powershell
 .\.atlas\geo\Scripts\python.exe -I -B -X utf8 tests/test_render.py

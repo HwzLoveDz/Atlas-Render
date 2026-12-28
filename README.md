@@ -1,8 +1,19 @@
-# Atlas Render
+# Atlas Render　·　0.2 RC1
 
 **中文** · [English](README.en.md)
 
 从一份装配 STEP 开始，用 Blender Cycles 拍一张 PCB 产品图。加上同版制板和贴装资料，就能把铜纹、丝印、焊盘和器件细节逐步还原。渲染在本机完成，灯光、相机和材质都能在 Blender 里继续调整。
+
+## 第一次使用 · Windows x64
+
+下载并**完整解压**仓库。准备 64 位 [Python 3.11](https://www.python.org/downloads/release/python-3119/)，保留安装器的 Tcl/Tk 组件，建议使用本地短路径并预留 3 GiB 以上。无需安装 Blender，也无需连接 EDA。
+
+1. 双击 **Start.cmd**。默认载入带可掰尾板的 **FOC_Pocket2 · F + J5**。启动页先显示样图，点击 **开始渲染** 才会在本机计算。
+2. 首次运行自动安装约 399 MiB 依赖。保留窗口，进度条和剩余时间为估计值。网络安装失败会自动重试一次，也可改用[离线安装](docs/TESTING.md)。
+3. 点击 **结果目录**，用 `actual.png` 看图，用 `scene.blend` 调整场景。`share.zip` 只含清理过文本元数据的成图。板上图案、丝印和顶标仍然可见。
+4. 换成自己的板时点 **使用自己的板**，选择合适档位和文件。先点 **仅检查** 核对资料，再选预览或正式图。底面数据按顶视坐标提供，不要预镜像。
+
+示例以 2026-12-28 的最终归档为依据。板框、钻孔、底面制板图和器件位置来自该版主板，STEP 中的器件是独立重建的外观示意。仅包含渲染所需的底面装配资料。[样板来源与限制](samples/FOC_Pocket2/README.md)
 
 ## 手里有哪些文件，就从哪一档开始
 
@@ -14,28 +25,24 @@
 | 装配 STEP | 基础 + Gerber ZIP（含钻孔） | 增强 + BOM、CPL，可选顶标 JSON |
 | 看板形、插座朝向和器件外形 | 按底层制板数据还原铜纹、阻焊开窗和丝印 | 核对位号与空贴状态，细分封装材质和焊锡外观 |
 
-### 拍自己的板子
+### 命令行复现三档
 
-在 Windows x64 上准备 64 位 CPython 3.11，打开项目目录中的 PowerShell。首次安装和检查只需执行一次。
+在项目根目录打开 PowerShell。安装与检查执行一次，再任选一条出图命令。示例使用同一版资料，顶标文件可省略。第三条使用正式档。
 
 ```powershell
 .\Install.cmd --step
 .\atlas.cmd doctor --step
+$p = ".\samples\FOC_Pocket2"
+.\atlas.cmd step "$p\board.step"
+.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip"
+.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --bom "$p\bom.csv" --cpl "$p\cpl.csv" --parts "$p\parts.json" --quality final
 ```
 
-把示例文件名替换成自己的路径，**任选一条**。Atlas 根据输入自动选档。
-
-```powershell
-.\atlas.cmd step board.step
-.\atlas.cmd step board.step --gerber fab.zip
-.\atlas.cmd step board.step --gerber fab.zip --bom bom.csv --cpl cpl.csv --quality final
-```
-
-顶标有可靠依据时，在精细命令末尾加 `--parts parts.json`。只核对资料可加 `--check`，指定新目录用 `--out renders/my-shot`。渲染完成后先打开 `actual.png`，要调光再打开 `scene.blend`。输出目录含源文件副本，分享前请单独挑选成品。
-
-当前 `step` 支持立创 EDA 专业版的特定装配层级和底面斜视。所有输入须同版、同原点，底面坐标无需预镜像。缺少制板数据时不会凭空补走线或丝印，顶标和焊锡仅供外观参考。[输入格式、坐标约定与完整参数](docs/STEP-MODES.md)
+加 `--check` 只核对资料，`--out renders/my-shot` 指定不存在的目录。也可用 `--palette black` 切换阻焊。支持中英文表头 CSV 或单工作表 XLSX。[字段和坐标约定](docs/STEP-MODES.md) · [英文模板](samples/templates)
 
 ## 自动曝光和高光保护
+
+以下为 **12 月 7 日旧版样板** 的历史 A/B 实验，与上方 F + J5 新样板分开记录。
 
 **左边是优化前，右边是优化后。** 最明显的是上排 J2，白壳的折面和引脚边缘重新可见。下排 J6 的黑壳也更深，靠近插口的小三角变暗了。这里展示的是 DeepSeek 精细档的原尺寸局部。
 
@@ -56,7 +63,7 @@
 | 千问 3 4B | 0.018744% → 0.000225% | 1.058385% → 0.002668% |
 | DeepSeek R1 Distill Qwen 7B | 0.002910% → 0.000016% | 7.768068% → 0.001865% |
 
-按 8 位输出图中 RGB 三通道均 ≥ 245 统计，白色塑料和丝印也计入。这个数值只描述这四组画面中的亮部面积，判断细节还要看局部图。仓库收录对比图，FOC_Pocket2 源文件未随附。
+按 8 位输出图中 RGB 三通道均 ≥ 245 统计，白色塑料和丝印也计入。这个数值只描述这四组画面中的亮部面积，判断细节还要看局部图。旧版实验仅附静态图。
 
 ## 没有 STEP 时，先试内置样板
 
@@ -72,7 +79,7 @@
 
 ### 运行 ARC 36
 
-V0.1 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地短路径，双击 **Demo.cmd**。首次运行会安装依赖，然后输出正面斜视、俯视和 J1 特写。根据终端提示打开结果目录里的 `index.html`，无需网页服务。
+V0.2 RC1 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地短路径，双击 **Demo.cmd**。首次运行会安装依赖，然后输出正面斜视、俯视和 J1 特写。根据终端提示打开结果目录里的 `index.html`，无需网页服务。
 
 也可以使用 PowerShell 一次看完正、反面和裸板。
 
@@ -82,7 +89,7 @@ V0.1 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地短�
 .\atlas.cmd demo --side all --out renders/first
 ```
 
-首次联网安装约需下载 355 MiB 的依赖。项目会建立 `.atlas/geo` 和 `.atlas/studio` 两个虚拟环境，分别运行几何处理与 Blender Cycles。无需另装 Blender，无需登录 EDA，无需全局安装技能。渲染和看图都在本地完成。另有[离线安装和自测说明](docs/TESTING.md)。
+不含 STEP 的安装约需下载 355 MiB 的依赖。项目会建立 `.atlas/geo` 和 `.atlas/studio` 两个虚拟环境，分别运行几何处理与 Blender Cycles。无需另装 Blender，无需登录 EDA，无需全局安装技能。渲染和看图都在本地完成。另有[离线安装和自测说明](docs/TESTING.md)。
 
 - 需要 STEP 时运行 `.\Install.cmd --step`，再运行 `.\atlas.cmd doctor --step`。
 - 显卡正在忙时可加 `--device CPU --threads 4`。默认 `AUTO` 会尝试使用可用的计算设备。
@@ -124,8 +131,8 @@ V0.1 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地短�
 
 `verify` 会重新读取输入，核对 CAM 开窗与三角网格、图像、场景和检查记录。样板可直接用 `.\atlas.cmd verify renders/first/top`。自定义任务须同时提供原始 `--job` 和用过的 `--look`。哈希用来发现内容变化，不能证明源数据本身正确。
 
-V0.1 每个场景生成一个板面，支持常见被动件、QFN、晶体、电感与局部 STEP、二进制 STL 或 NPZ 模型。近似材质、锡量和模型不替代实物、原厂尺寸及生产检查。只处理可信输入。
+V0.2 RC1 每个场景生成一个板面，支持常见被动件、QFN、晶体、电感与局部 STEP、二进制 STL 或 NPZ 模型。近似材质、锡量和模型不替代实物、原厂尺寸及生产检查。只处理可信输入。
 
-## 项目状态
+## 版本与授权
 
-V0.1 为私有预览。仓库未授予公开分发许可。[第三方依赖](THIRD_PARTY.md) 单独安装。
+0.2.0rc1 为私有候选版。代码与 ARC 36 样板采用 [GPL-3.0-only](LICENSE)。FOC_Pocket2 硬件、板上 Logo、样板与展示图单独保留权利，当前供授权预览者本地验证。请参阅[样板说明](samples/FOC_Pocket2/README.md)与[依赖声明](THIRD_PARTY.md)。请勿直接公开本分支。

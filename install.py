@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import venv
+import time
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE / ".atlas"
@@ -53,7 +54,13 @@ def install_env(group, locks, wheels):
         "sys.version_info[:2]==(3,11)",
         dst,
     )
-    opts = ["--only-binary=:all:", "--require-hashes", "--no-compile", "--progress-bar", "off"]
+    opts = [
+        "--only-binary=:all:",
+        "--require-hashes",
+        "--no-compile",
+        "--progress-bar",
+        "on" if sys.stdout.isatty() else "off",
+    ]
     if wheels:
         opts.extend(["--no-index", "--find-links", str(wheels)])
     else:
@@ -62,7 +69,15 @@ def install_env(group, locks, wheels):
         if wheels and (wheels / name).is_dir():
             opts.extend(["--find-links", str(wheels / name)])
         opts.extend(["-r", str(HERE / "requirements" / (name + ".txt"))])
-    pip(py, "install", *opts)
+    for attempt in range(2):
+        try:
+            pip(py, "install", *opts)
+            break
+        except subprocess.CalledProcessError:
+            if wheels or attempt:
+                raise
+            print("网络安装失败，3 秒后重试一次。仍失败请检查网络或使用离线安装。", flush=True)
+            time.sleep(3)
     pip(py, "check")
 
 
@@ -91,6 +106,7 @@ def install_project():
             dest = stage / path.relative_to(HERE)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, dest)
+        shutil.copyfile(HERE / "LICENSE", stage / "LICENSE")
         shutil.copyfile(HERE / "pyproject.toml", stage / "pyproject.toml")
         pip(
             python("geo"),
@@ -129,21 +145,27 @@ def main():
     if ready.is_file():
         ready.unlink()
     locks = ["geo", "step"] if args.step else ["geo"]
+    print("[1/4] 几何与装配依赖", flush=True)
     install_env("geo", locks, wheels)
+    print("[2/4] Blender Cycles 依赖", flush=True)
     install_env("studio", ["studio"], wheels)
+    print("[3/4] 本地程序", flush=True)
     install_project()
+    print("[4/4] 环境自检", flush=True)
     invoke(python("geo"), "-m", "atlas_render", "doctor", *(["--step"] if args.step else []))
     ready.write_text(
         json.dumps(
             {
                 "python": platform.python_version(),
+                "version": (HERE / "atlas_render/engine/_version.py").read_text().split(chr(34))[1],
+                "step": args.step,
                 "locks": {f: digest(HERE / "requirements" / f"{f}.txt") for f in locks + ["studio"]},
             },
             indent=2,
         ),
         encoding="utf8",
     )
-    print("Ready. Try atlas.cmd demo", flush=True)
+    print("Ready. Open Start.cmd or try atlas.cmd demo", flush=True)
 
 
 if __name__ == "__main__":

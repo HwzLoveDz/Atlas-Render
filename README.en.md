@@ -1,8 +1,19 @@
-# Atlas Render
+# Atlas Render　·　0.2 RC1
 
 [中文](README.md) · **English**
 
 Render a PCB assembly in Blender Cycles, starting with a STEP file. Add fabrication and assembly data to recover copper, silkscreen, pad openings and package details. Rendering runs locally. Open the saved Blender scene to adjust materials, lights and camera.
+
+## First run · Windows x64
+
+Extract the entire repository to a short local path. Use 64-bit [Python 3.11](https://www.python.org/downloads/release/python-3119/) with Tcl/Tk and at least 3 GiB free. No separate Blender install or EDA login required.
+
+1. Open **Start.cmd**. The Chinese desktop launcher preloads **FOC_Pocket2 · F + J5** with its breakaway tab. It shows reference images until you click **开始渲染** (Render).
+2. Allow about 399 MiB for the initial dependency download. Progress and ETA are estimates. Online dependency installation retries once. See [offline installation](docs/TESTING.md).
+3. Click **结果目录** (Output) for `actual.png`, `scene.blend` and `share.zip`. The ZIP contains only the PNG, stripped of text metadata. Visible board markings remain.
+4. Click **使用自己的板** (Own board), select a mode and load your files. Click **仅检查** (Validate) before rendering. Supply bottom placements in top-view coordinates without mirroring.
+
+The sample uses the 2026-12-28 F + J5 board outline, holes, bottom artwork and placements. Its STEP file contains independently modeled illustrative components. Only relevant bottom assembly data is included. [Sample notes](samples/FOC_Pocket2/README.md)
 
 ## Choose a mode by the files you have
 
@@ -14,28 +25,24 @@ One **FOC_Pocket2** with its breakaway tab, viewed from below with the same came
 | Assembly STEP | Basic + Gerber ZIP with drills | Enhanced + BOM and CPL, optional parts JSON |
 | Check board shape, socket orientation and component bodies | Restore bottom copper, mask openings and silkscreen from CAM | Check references and unpopulated parts, refine materials and solder |
 
-### Render your board
+### Run the included board in PowerShell
 
-On Windows x64 with 64-bit CPython 3.11, open PowerShell in the project directory. Run setup once.
+Install once from the project root and choose one of the three step commands. The third uses optional markings and final quality.
 
 ```powershell
 .\Install.cmd --step
 .\atlas.cmd doctor --step
+$p = ".\samples\FOC_Pocket2"
+.\atlas.cmd step "$p\board.step"
+.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip"
+.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --bom "$p\bom.csv" --cpl "$p\cpl.csv" --parts "$p\parts.json" --quality final
 ```
 
-Replace the filenames with your paths and **pick one line**. Atlas selects the mode from the inputs.
-
-```powershell
-.\atlas.cmd step board.step
-.\atlas.cmd step board.step --gerber fab.zip
-.\atlas.cmd step board.step --gerber fab.zip --bom bom.csv --cpl cpl.csv --quality final
-```
-
-Append `--parts parts.json` to Fine for verified markings. Use `--check` to validate without rendering or `--out renders/my-shot` to choose a new directory. Open `actual.png` to inspect the image or `scene.blend` to adjust the scene. Outputs include copies of the inputs. Select only the files you intend to share.
-
-The `step` command currently supports a specific EasyEDA Pro assembly hierarchy and a bottom oblique view. Match revision and origin across files. Do not pre-mirror bottom placements. Missing artwork stays absent. Markings and solder are visual approximations. [Input schema, coordinates and options (Chinese)](docs/STEP-MODES.md)
+Use `--check` to validate only, `--out renders/my-shot` for a new directory or `--palette black` to change the mask. Chinese and English CSV headers and single-sheet XLSX are supported. [Schema (Chinese)](docs/STEP-MODES.md) · [English templates](samples/templates)
 
 ## Auto exposure and highlight protection
+
+Historical A/B images below use the older December 7 board. The bundled F + J5 assembly is a separate revision.
 
 **Before on the left, after on the right.** In this DeepSeek Fine crop, the facets on the white J2 shell and contact edges are easier to see. The black J6 housing and its small triangle also get darker.
 
@@ -56,7 +63,7 @@ Each pair holds geometry, materials, the 82 mm camera and lighting fixed in the 
 | Qwen3 4B | 0.018744% → 0.000225% | 1.058385% → 0.002668% |
 | DeepSeek R1 Distill Qwen 7B | 0.002910% → 0.000016% | 7.768068% → 0.001865% |
 
-All three 8-bit RGB channels must reach 245 or higher to count. This includes white plastic and silkscreen. The percentage measures bright area in these four scenes. Inspect the crops to assess detail. The repository includes comparison images only for FOC_Pocket2. The board sources stay private.
+All three 8-bit RGB channels must reach 245 or higher to count. This includes white plastic and silkscreen. The percentage measures bright area in these four scenes. Inspect the crops to assess detail. The historical comparisons are static images.
 
 ## Try the included sample without STEP
 
@@ -72,7 +79,7 @@ All three images are native renders of [ARC 36](atlas_render/examples/arc36) at 
 
 ### Run ARC 36
 
-V0.1 targets **Windows x64 with 64-bit CPython 3.11**. Extract the project to a short local path and double-click **Demo.cmd**. The first run installs the dependencies, then renders the top hero, plan view and J1 close-up. Open the printed `index.html` path directly from disk. No web server is needed.
+V0.2 RC1 targets **Windows x64 with 64-bit CPython 3.11**. Extract the project to a short local path and double-click **Demo.cmd**. The first run installs the dependencies, then renders the top hero, plan view and J1 close-up. Open the printed `index.html` path directly from disk. No web server is needed.
 
 For a collection with both faces and the bare PCB, use PowerShell.
 
@@ -82,7 +89,7 @@ For a collection with both faces and the bare PCB, use PowerShell.
 .\atlas.cmd demo --side all --out renders/first
 ```
 
-A fresh online install downloads about 355 MiB of wheels. Geometry and Blender Cycles run in independent checkout-local environments, `.atlas/geo` and `.atlas/studio`. No desktop Blender installation, EDA account or global agent skill is required. Rendering and viewing are local. See [offline setup and testing](docs/TESTING.md).
+An install without STEP downloads about 355 MiB of wheels. Geometry and Blender Cycles run in independent checkout-local environments, `.atlas/geo` and `.atlas/studio`. No desktop Blender installation, EDA account or global agent skill is required. Rendering and viewing are local. See [offline setup and testing](docs/TESTING.md).
 
 - For STEP models run `.\Install.cmd --step`, then `.\atlas.cmd doctor --step`.
 - If your GPU is busy, add `--device CPU --threads 4`. The default `AUTO` probes the available compute devices.
@@ -124,8 +131,8 @@ The offline `index.html` viewer has a shot selector, actual-pixel zoom and Chine
 
 `verify` rereads the sources and checks CAM openings against tessellated surfaces, images, scene and run records. Try `.\atlas.cmd verify renders/first/top`. For custom renders supply the original `--job` and any `--look`. Hashes detect changes. They cannot establish that the original design was correct.
 
-V0.1 renders one face per scene. It supports common passives, QFNs, crystals, inductors and local STEP, binary STL or NPZ geometry. Material appearance, solder volume and generic body shapes are approximations. Check actual color, fit and manufacturing separately. Only use trusted inputs.
+V0.2 RC1 renders one face per scene. It supports common passives, QFNs, crystals, inductors and local STEP, binary STL or NPZ geometry. Material appearance, solder volume and generic body shapes are approximations. Check actual color, fit and manufacturing separately. Only use trusted inputs.
 
-## Status
+## License and status
 
-V0.1 is a private preview. No public redistribution license has been granted. [Third-party dependencies](THIRD_PARTY.md) are installed separately.
+Private candidate 0.2.0rc1. Code and ARC 36 are licensed under [GPL-3.0-only](LICENSE). The FOC_Pocket2 hardware, logo, demo files and images remain separately reserved for authorized private testing. See [sample terms](samples/FOC_Pocket2/README.md) and [dependencies](THIRD_PARTY.md). Do not publish this branch.

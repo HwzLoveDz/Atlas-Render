@@ -137,7 +137,7 @@ import render
 render.bpy = bpy
 render.shaders = shaders
 render.Vector = Vector
-mat = shaders.materials("green", "enig")
+mat = shaders.materials(prepared.get("palette","green"), "enig")
 origin = list(center + Vector((5 * scale, 0, 0)))
 z_min = -float(hi[2])
 render.studio(
@@ -320,9 +320,11 @@ if profile != "off":
     report["exposure"] = s.view_settings.exposure
 else:
     report["meter"] = {"profile": "off"}
-s.render.filepath = str(out / "actual.png")
+s.render.filepath = "//actual.png"
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "scene.blend"), compress=True)
+s.render.filepath = str(out / "actual.png")
 bpy.ops.render.render(write_still=True)
+render.drop_text_chunks(out / "actual.png")
 report.update(
     renderer=s.cycles.device + " Cycles",
     resolution=[s.render.resolution_x, s.render.resolution_y],

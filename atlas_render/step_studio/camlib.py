@@ -1,5 +1,5 @@
 def grab(z, s):
-    return next(f for f in z.namelist() if f.endswith("." + s))
+    return next(f for f in z.namelist() if f.upper().endswith("." + s))
 
 
 def geo(z, s):

@@ -6,7 +6,7 @@
 |---|---|---|---|
 |基础|立创专业版导出的装配 STEP|器件几何、板边、材质与摄影棚|缺失的铜纹、丝印、精确焊盘留空。部分焊锡按端头估计|
 |增强|再给同一次改版的 Gerber ZIP（含钻孔）|真实底面布线、沉金开窗、丝印，焊锡位置受钢网约束|没有器件资料时，保留模型自带标字|
-|精细|再给 BOM CSV 与 CPL CSV，可附器件顶标 JSON|对照位号与空贴，按封装细分材质，结合钢网细化焊锡|顶标按外部资料示意，焊锡和阻焊颜色为模拟|
+|精细|再给 BOM 与 CPL（CSV 或单工作表 XLSX），可附器件顶标 JSON|对照位号与空贴，按封装细分材质，结合钢网细化焊锡|顶标按外部资料示意，焊锡和阻焊颜色为模拟|
 
 ```powershell
 .\atlas.cmd step board.step
@@ -14,15 +14,18 @@
 .\atlas.cmd step board.step --gerber fab.zip --bom bom.csv --cpl cpl.csv --parts parts.json --quality final
 ```
 
-不指定模式时按资料自动选择。也能显式传 `--mode basic`、`--mode enhanced` 或 `--mode fine`。指定的档位与输入不符时会停止并提示补充。只做检查用 `--check`，终稿用 `--quality final`（2880 × 2160、最多 56 采样）。输出默认在 renders 的新目录，另存可用 `--out` 指定不存在的路径。输出目录含源文件副本，分享时请只选所需成品。
+不指定模式时按资料自动选择。也能显式传 `--mode basic`、`--mode enhanced` 或 `--mode fine`。指定的档位与输入不符时会停止并提示补充。只做检查用 `--check`，终稿用 `--quality final`（2880 × 2160、最多 56 采样）。输出默认在 renders 的新目录，另存可用 `--out` 指定不存在的路径。输入副本与中间网格只在临时目录处理。仅检查时只保存 manifest.json。正常出图生成 actual.png、scene.blend、manifest.json、actual.json 和只含成图的 share.zip。Blender 保存相对输出路径 //actual.png，复拍前请另存或改名以免覆盖。
 
 ## 当前支持的输入
 
 - 仅支持已验证的 EasyEDA Pro 两级装配命名结构，板体为 Board，底面为 Z=0，底面元件在负 Z，毫米，同原点、无额外旋转和镜像。仅拍底面斜视。在导出前检查模型完整性，缺件不会自动补造。
 - 增强需要单板 GKO、GBL、GBS、GBP、GBO 和公制十进制 DRL。请使用同一次出图的文件，不支持拼板或 Excellon 长槽命令。板框与 STEP 外接范围、开窗和锡膏重叠都会核对，仍需人工确认版本与孔位，结果不能用于制造验收。
-- CSV 为 UTF-8，英文表头。BOM 至少含 `ref,mpn,fit,package`，一行一个位号，未装在 fit 写 DNP。CPL 至少含 `ref,side,x_mm,y_mm,deg`，底面写 B，坐标为原板顶视，角度为度，不要预镜像。位置以原 STEP 为准，CPL 只校核，不会自动挪动器件。
+- 支持 UTF-8、GB18030 CSV 和不含公式的单工作表 XLSX。首行必须是表头，底面实装位号须能双向匹配。参照[中文样板](../samples/FOC_Pocket2)或[英文模板](../samples/templates)。支持常见立创字段组合，其他表头按模板重命名。
+- BOM 接受位号 / Designator / ref、制造商料号 / Manufacturer Part / mpn、封装 / Footprint / package、装配 / fit。一个单元格可列多个逗号分隔的位号。空贴写 DNP。转 PCB 为 no 或装配为 EXCLUDE 的行会记入排除清单。缺装配列或状态空白按实装处理，缺具体封装值会提示并保留 STEP 外形。
+- CPL 每个位置一行。位号 / Designator / ref、层 / Layer / side、中心X(mm) / Mid X / x_mm、中心Y(mm) / Mid Y / y_mm、旋转角度 / Rotation / deg。底层写 B、Bottom Layer 或底层。顶层写 T、Top Layer 或顶层。支持 mm、mil、in，表头与数值单位冲突会停止，未标数值默认 mm。角度单位为度。
+- 实装 BOM 请提供匹配 CPL，或一并裁成底面集合。重复位号、坐标异常、未知面、缺模型和空贴却有模型会停止。位置以 STEP 为准，CPL 用来核对平面中心，不自动移动器件，也不证明封装、方向和引脚正确。
 - 顶标资料格式示例 `{"marks":{"U1":"A12"}}`。仅提供实物或器件资料中能确认的短码，示例中的 A12 不代表任何特定器件。缺少时省略 --parts。微小字形、封装方向和某些形状需人工核对。
-- 阻焊默认绿，焊盘默认沉金。焊锡为外观近似，未模拟回流焊或焊接质量。精细档的封装细化目前覆盖常用无源、QFN、USIP 等少量类型，无料号联网下载。
+- 阻焊可设 `--palette green|blue|black|red|purple|white`（任选一项），默认绿，焊盘默认沉金。焊锡为外观近似，未模拟回流焊或焊接质量。精细档的封装细化目前覆盖常用无源、QFN、USIP 等少量类型，无料号联网下载。
 
 ## 曝光与高光
 
