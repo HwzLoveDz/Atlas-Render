@@ -17,7 +17,7 @@ class Contract(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
-        self.dir = Path(t.name)
+        self.dir = Path(t.name).resolve()
         self.b = self.dir / "bom.csv"
         self.c = self.dir / "cpl.csv"
         self.b.write_text(
