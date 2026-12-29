@@ -28,6 +28,8 @@ class ReaderChecks(unittest.TestCase):
         self.assertEqual(examples[0], blocks("skills/atlas-render/SKILL.md")[0])
         self.assertTrue(examples[0].startswith(r".\Install.cmd --step"))
         self.assertEqual(examples[0].count("atlas.cmd step "), 3)
+        self.assertNotIn("--parts", examples[0])
+        self.assertIn("--cpl", examples[0])
         self.assertIn("--side top", examples[1])
         for arg in re.findall(r'\$p\\([^"]+)', examples[0]):
             self.assertTrue((ROOT / "samples/FOC_Pocket2" / arg).is_file(), arg)

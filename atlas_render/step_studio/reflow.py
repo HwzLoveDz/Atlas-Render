@@ -29,9 +29,9 @@ METALS = {
 }
 
 
-def feet(triangles):
+def feet(triangles, datum=0.0):
     """Project the seating face and the lower edge of radiused/bent leads."""
-    z = -triangles[:, :, 2]
+    z = -triangles[:, :, 2] - datum
     low = float(z.min())
     if low < -0.025 or low > 0.075:
         return []
@@ -50,10 +50,11 @@ def contacts(parts, arrays, classify):
     found = defaultdict(list)
     for p in parts:
         ref = p["names"][1].split("~", 1)[0]
-        if p["lo"][2] > 0.025 or p["hi"][2] < -0.075 or classify(p) not in METALS:
+        datum = p.get("seat_mm", 0.0)
+        if p["lo"][2] > 0.025 or p["hi"][2] + datum < -0.075 or classify(p) not in METALS:
             continue
         key = p["key"]
-        found[ref].extend(feet(arrays[key + "v"][arrays[key + "f"]]))
+        found[ref].extend(feet(arrays[key + "v"][arrays[key + "f"]], datum))
     return {
         ref: [p for p in sh.get_parts(sh.union_all(groups, grid_size=0.0002)) if p.area > 0.002]
         for ref, groups in found.items()
@@ -278,7 +279,7 @@ def match_windows(apertures, groups):
     return by_window
 
 
-def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None):
+def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None, silk=None):
     """Return the visible solder film and a list of visual joints for Fine."""
     apertures = [p for p in sh.get_parts(paste) if p.area > 1e-6]
     fitted = contacts(desc["parts"], arrays, classify)
@@ -309,8 +310,11 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None):
     leads = defaultdict(int)
     if table:
         z_by_ref = {}
+        seats = {}
         for part in desc["parts"]:
             ref = part["names"][1].split("~", 1)[0]
+            if part.get("seat_mm") and ref in meta["refs"]:
+                seats[ref] = meta["refs"][ref]["seat_mm"] = part["seat_mm"]
             if classify(part) in METALS:
                 z_by_ref[ref] = min(z_by_ref.get(ref, float("inf")), -part["hi"][2])
         exposed = sh.get_parts(pads)
@@ -350,7 +354,10 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None):
             package = meta["refs"][ref]["package"].upper()
             # Preserve all XY coordinates. The small reversible standoff is
             # applied to the displayed part only, never to its source mesh.
-            lift = packages.standoff(ref, meta["refs"][ref], bounds, z_by_ref.get(ref, 0.0))
+            datum = seats.get(ref, 0)
+            lift = max(
+                datum, packages.standoff(ref, meta["refs"][ref], bounds, z_by_ref.get(ref, 0.0))
+            )
             size = np.linalg.norm(
                 np.diff(np.array(foot.minimum_rotated_rectangle.exterior.coords)[:3], axis=0), axis=1
             )
@@ -375,19 +382,28 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None):
                 indices[ref].append((len(joints), inset, foot, aperture))
                 joints.append([ref, *shape])
                 counts[ref] += 1
-                lifts[ref] = lift
+                lifts[ref] = lift - datum
     if table and bodies is not None:
         families = defaultdict(lambda: defaultdict(list))
         for part in desc["parts"]:
             ref = part["names"][1].split("~", 1)[0]
             if ref in indices:
                 families[ref][classify(part)].append(part["key"])
+        legend = None
+        if table.get("auto_indices") and silk is not None:
+            legend = sh.STRtree(sh.get_parts(silk))
         for ref, assignments in indices.items():
             args = (ref, meta["refs"][ref], families[ref], arrays, assignments)
             if re.fullmatch(r"[CR]\d+", ref.upper()) and len(fitted[ref]) == 2:
                 result = packages.chip(*args, table)
             elif "QFN" in meta["refs"][ref]["package"].upper():
-                result = packages.qfn(*args[:4], meta.get("print_style", {}).get(ref, {}))
+                style = meta.get("print_style", {}).get(ref, {})
+                found = None
+                if not style and ref not in meta.get("marks", {}):
+                    found = packages.qfn_index(args[1], assignments, legend)
+                result = packages.qfn(*args[:4], {"index": found} if found else style)
+                if result and found:
+                    result[0]["index_source"] = "step-chamfer+silkscreen"
             elif "SOT-323" in meta["refs"][ref]["package"].upper() and ref in meta.get("marks", {}):
                 result = packages.gullwing(*args)
             elif "interposer" in families[ref]:
@@ -403,7 +419,13 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None):
                 bodies.extend(pieces)
                 for idx, joint in refined.items():
                     joints[idx] = joint
-    missing = sorted(meta.get("refs", {}).keys() - counts.keys())
+    missing = set(meta.get("refs", {})) - counts.keys()
+    # A hand-fitted connector may have no stencil apertures at all. If the
+    # stencil does reach it, keep failed joint construction in diagnostics.
+    touched = {ref.upper() for owners in active.values() for ref, _ in owners}
+    hand = set(table.get("hand_fitted", ())) if table else set()
+    manual = sorted(ref for ref in missing if ref.upper() in hand - touched)
+    missing = sorted(missing - set(manual))
     if missing:
         warnings.append("未匹配立体焊点，仅保留原始表面 " + ", ".join(missing))
     film = pads.intersection(sh.union_all(visual))
@@ -427,6 +449,7 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None):
         joint_count=len(joints),
         profiles=dict(sorted(profiles.items())),
         formed_leads=dict(sorted(leads.items())),
+        hand_without_paste=manual,
         missing=missing,
         warnings=warnings,
     )

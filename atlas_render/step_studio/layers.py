@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from camlib import geo
+from camlib import geo, drill_files
 from reflow import finish
 from step_finish import matte
 from zipfile import ZipFile
@@ -29,44 +29,108 @@ def coverage(paste, pads, slots):
     )
 
 
+def drill_number(raw, factor, fmt, zeros):
+    if "." in raw or not raw.strip("+-0"):
+        return float(raw) * factor
+    if not fmt:
+        raise ValueError("无法推断省零格式，需带小数点或明确 FILE_FORMAT 的钻孔")
+    n, m = fmt
+    digits = raw.lstrip("+-")
+    if len(digits) > n + m or (len(digits) != n + m and not zeros):
+        raise ValueError("钻孔坐标与 FILE_FORMAT 或省零设置不符")
+    # In an Excellon header LZ means leading zeroes are present.
+    if zeros == "LZ":
+        digits = digits.ljust(n + m, "0")
+    return (-1 if raw.startswith("-") else 1) * int(digits) * factor / (10**m)
+
+
 def drill(z):
     slots = []
     holes = []
     v = []
     pth = []
-    for n in z.namelist():
-        if not n.upper().endswith(".DRL"):
-            continue
+    for n in drill_files(z):
         name = Path(n).name.upper()
-        text = z.read(n).decode()
+        text = z.read(n).decode("utf-8-sig").upper()
         d = None
-        if "METRIC" not in text:
-            raise ValueError("Only metric drill units supported")
+        units = set(re.findall(r"^(METRIC|INCH)(?:,|\s*$)", text, re.M))
+        if len(units) != 1:
+            raise ValueError("钻孔文件须明确标示一种单位 METRIC 或 INCH")
+        factor = 25.4 if "INCH" in units else 1.0
+        if re.search(r"(?:^M7[12]|^G9[23]|^R\d)", text, re.M):
+            raise ValueError("钻孔只支持同单位的绝对坐标")
         if "ICI,ON" in text or "G91" in text:
             raise ValueError("仅支持绝对坐标钻孔")
-        tools = {a: float(b) for a, b in re.findall(r"(T\d+)C([\d.]+)", text)}
-        for l in text.splitlines():
-            if re.fullmatch(r"T\d+", l):
-                d = tools.get(l)
-            if l.startswith("X"):
+        formats = set(re.findall(r"^;[ \t]*FILE_FORMAT\s*=\s*([1-6]):([1-7])\s*$", text, re.M))
+        modes = set(re.findall(r"^(?:METRIC|INCH),(LZ|TZ)\b", text, re.M))
+        if len(formats) > 1 or len(modes) > 1:
+            raise ValueError("钻孔文件中存在多种 FILE_FORMAT 或省零设置")
+        fmt = tuple(map(int, formats.pop())) if formats else None
+        zeros = next(iter(modes), None)
+        # A dedicated via file is also PLATED. That generic header must
+        # not erase the more specific hole function exported by EasyEDA.
+        via_file = bool(re.search(r"(?:^|[^A-Z0-9])VIAS?(?=$|[^A-Z0-9])", name))
+        kind = "via" if via_file else "pth" if "PTH" in name and "NPTH" not in name else "other"
+        tool_types = {}
+        tools = {}
+        pending = kind
+        x = y = None
+        for row in text.splitlines():
+            l = row.strip()
+            if l.startswith(";TYPE="):
+                kind = ("via" if via_file else "pth") if l == ";TYPE=PLATED" else "other"
+                pending = kind
+            if "TA.APERFUNCTION," in l:
+                pending = (
+                    "via"
+                    if "VIADRILL" in l
+                    else "other"
+                    if "NONPLATED" in l
+                    else "pth"
+                    if ",PLATED," in l
+                    else kind
+                )
+            if definition := re.fullmatch(r"T(\d+)(?:[FS]\d+)*C(\d*\.\d+)(?:[FS]\d+)*", l):
+                key = int(definition[1])
+                if key in tools:
+                    raise ValueError("钻孔刀具号重复 " + name)
+                tools[key] = float(definition[2]) * factor
+                tool_types[key] = pending
+                pending = kind
+            elif re.fullmatch(r"T\d+", l):
+                tool = int(l[1:])
+                d = tools.get(tool)
+                hole_type = tool_types.get(tool, kind)
+            if re.match(r"(?:G0?[123]|M15|M16|G0?0[XY])", l):
+                raise ValueError("钻槽请导出 G85，暂不支持路径指令 " + name)
+            if l.startswith(("X", "Y")):
                 if d is None or d <= 0:
                     raise ValueError("钻孔坐标缺少有效刀具 " + name)
-                hit = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)", l)
-                if hit is None:
-                    slot = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)G85X(-?[\d.]+)Y(-?[\d.]+)", l)
-                    if not slot:
-                        raise ValueError("无法解析钻槽，请使用公制 G85")
-                    x, y, u, w = map(float, slot.groups())
+                hit = re.fullmatch(
+                    r"(?:X([+-]?[\d.]+))?(?:Y([+-]?[\d.]+))?(?:G85X([+-]?[\d.]+)Y([+-]?[\d.]+))?", l
+                )
+                if not hit:
+                    raise ValueError("无法解析钻孔坐标或 G85 槽 " + name)
+                a, b, u, w = [
+                    None if q is None else drill_number(q, factor, fmt, zeros) for q in hit.groups()
+                ]
+                if a is not None:
+                    x = a
+                if b is not None:
+                    y = b
+                if x is None or y is None:
+                    raise ValueError("钻孔的第一组坐标须同时包含 X 和 Y")
+                if u is not None:
                     hole = sh.LineString([(x, y), (u, w)]).buffer(d / 2, quad_segs=16)
                     holes.append(hole)
-                    if Path(n).name.upper() == "DRILL_PTH_THROUGH.DRL":
+                    if hole_type == "pth":
                         slots.append(hole)
+                    x, y = u, w
                     continue
-                x, y = map(float, hit.groups())
                 holes.append(Point(x, y).buffer(d / 2, quad_segs=16))
-                if "VIA" in name:
+                if hole_type == "via":
                     v.append((x, y, d))
-                elif "PTH" in name and "NPTH" not in name:
+                elif hole_type == "pth":
                     pth.append((x, y, d))
     return sh.union_all(holes), v, pth, sh.union_all(slots)
 
@@ -225,6 +289,12 @@ def substrate(out, desc, arrays, body, outline, drills, via):
     )
 
 
+def laminate_face(triangles):
+    # Mesh edges already have coincident vertices. Rounding during a cascaded
+    # union can turn a long shared edge into a slit that bisects a solder pad.
+    return sh.union_all(sh.polygons(np.asarray(triangles, dtype="f8")))
+
+
 def convert():
     a = np.load("raw.npz")
     desc = json.loads(Path("raw.json").read_bytes())
@@ -245,7 +315,7 @@ def convert():
             f = a[k + "f"]
             tri = v[f[np.max(abs(v[:, 2][f]), axis=1) < 0.00001], :2]
             if len(tri):
-                slices.append(sh.union_all(sh.polygons(tri.astype("f8")), grid_size=0.0001))
+                slices.append(laminate_face(tri))
         elif p["lo"][2] < -0.01:
             curr = bounds.setdefault(ref, [p["lo"], p["hi"]])
             curr[0] = np.minimum(curr[0], p["lo"]).tolist()
@@ -322,7 +392,7 @@ def convert():
     if spec or desc.get("unpopulated"):
         bodies = []
         visual_paste, joints, lifts, report = finish(
-            pads, paste, meta, desc, a, spec, matte, bodies=bodies
+            pads, paste, meta, desc, a, spec, matte, bodies=bodies, silk=silk
         )
         meta["reflow"] = report
         if spec:

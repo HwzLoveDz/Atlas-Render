@@ -43,6 +43,10 @@ def check_printed_package(scene, dressed, dg):
         )
         < 1e-6
     )
+    check_index(scene, dressed, dg)
+
+
+def check_index(scene, dressed, dg):
     assert abs(scene.objects["U3 index"].dimensions.z - 0.044) < 0.002
     # The cavity must be open to the camera, not covered by an old lid.
     bowl = scene.objects["U3 index"]
@@ -61,10 +65,10 @@ sample = root / "samples/FOC_Pocket2"
 source = (sample / "board.step").read_bytes()
 assert b"PRODUCT('R7~" in source
 if len(sys.argv) not in (4, 5):
-    raise SystemExit("Pass the basic, enhanced, fine and optional fine-without-parts directories.")
-for label, arg in zip(("basic", "enhanced", "fine", "fine-without-parts"), sys.argv[1:]):
-    plain = label == "fine-without-parts"
-    key = "fine" if plain else label
+    raise SystemExit("Pass Basic, Enhanced, automatic Fine and optionally Fine with --parts.")
+fine_variants = set()
+for key, arg in zip(("basic", "enhanced", "fine", "fine"), sys.argv[1:]):
+    label = key
     folder = Path(arg).resolve()
     report = json.loads((folder / "actual.json").read_bytes())
     inputs = json.loads((folder / "manifest.json").read_bytes())
@@ -79,6 +83,10 @@ for label, arg in zip(("basic", "enhanced", "fine", "fine-without-parts"), sys.a
         for field in ("camera", "lights", "raw", "lens"):
             assert report[field] == first[field], field
     if key == "fine":
+        plain = "parts.json" not in inputs["files"]
+        label = "fine-auto" if plain else "fine-with-parts"
+        assert label not in fine_variants, "Supply one automatic and one custom Fine result"
+        fine_variants.add(label)
         files = {"board.step", "fab.zip", "bom", "cpl"}
         if not plain:
             files.add("parts.json")
@@ -211,9 +219,24 @@ for label, arg in zip(("basic", "enhanced", "fine", "fine-without-parts"), sys.a
         assert set(report["refined_packages"]) == set(profiles)
         families = {"mlcc": 27, "thick-film": 15, "crystal": 1, "power-sip": 1}
         if plain:
-            assert not report["marks"] and not any(o.type == "FONT" for o in scene.objects)
-            assert "U3 index" not in scene.objects and "U3 print bar" not in scene.objects
-            assert {"U3", "D2"}.isdisjoint(profiles)
+            expected = {"D2": "74", "Q1": "24", "U3": "CLG"}
+            fonts = [o for o in scene.objects if o.type == "FONT"]
+            assert report["marks"] == inputs["printed_marks"] == expected
+            assert (
+                len(fonts) == len(expected)
+                and {o["package_ref"]: o.data.body for o in fonts} == expected
+            )
+            assert all(o["mark_basis"] == "manufacturer" for o in fonts)
+            assert (
+                report.get("covered_generic_legend") == ["D2"] and "D2 legend fill" in scene.objects
+            )
+            assert "U3 index" in scene.objects and "U3 print bar" in scene.objects
+            assert profiles["U3"]["mould_index"] == "NW"
+            assert profiles["U3"]["index_source"] == "step-chamfer+silkscreen"
+            assert "D2" not in profiles
+            assert inputs["appearance"]["items"]["U3"]["omitted_fields"] == ["year", "lot"]
+            families["qfn"] = 1
+            check_index(scene, dressed, dg)
         else:
             families.update({"gullwing": 1, "qfn": 1})
             check_printed_package(scene, dressed, dg)

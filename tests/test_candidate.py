@@ -163,7 +163,7 @@ class Contract(unittest.TestCase):
         self.assertEqual(app.VERSION, __version__)
         for i in range(3):
             args = app.command(
-                {k: str(SAMPLE / v[1]) for k, v in app.FIELDS.items()},
+                {k: app.sample_path(k) for k in app.FIELDS},
                 i,
                 "proof",
                 "green",
@@ -175,6 +175,19 @@ class Contract(unittest.TestCase):
             self.assertEqual(bool(opts.bom), i == 2)
             self.assertEqual(bool(opts.dnp_bom), i < 2)
             self.assertEqual(bool(opts.gerber), i >= 1)
+            self.assertNotIn("--parts", args)
+            self.assertEqual(opts.appearance, "auto")
+
+    def test_explicit_appearance_override(self):
+        spec = importlib.util.spec_from_file_location("app", ROOT / "studio.py")
+        app = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(app)
+        paths = {k: app.sample_path(k) for k in app.FIELDS}
+        self.assertEqual(paths["parts"], "")
+        self.assertIn("已齐", app.preflight(paths))
+        paths["parts"] = str(SAMPLE / "parts.json")
+        args = app.command(paths, 2, "final", "green", "balanced", "AUTO", self.dir)
+        self.assertEqual(args[args.index("--parts") + 1], paths["parts"])
 
     def test_alternate(self):
         self.b.write_text(

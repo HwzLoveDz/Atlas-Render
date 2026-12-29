@@ -60,25 +60,40 @@ s.cycles.tile_size = 960
 s.render.image_settings.file_format = "PNG"
 s.render.image_settings.color_mode = "RGB"
 
-if prepared["quality"] == "proof":
+sys.path.insert(0, str(base))
+import capture
+
+prefs = bpy.context.preferences.addons["cycles"].preferences
+device = capture.choose_device(
+    prefs, prepared["device"], capture.vram() if prepared["device"] != "CPU" else {}
+)
+s.cycles.device = "CPU" if device["backend"] == "CPU" else "GPU"
+quality = capture.quality(prepared["quality"], device, mode)
+device = capture.prefer_optix(
+    prefs, device, prepared["device"], quality, prepared["quality"] == "auto"
+)
+if device["backend"] == "OPTIX" and getattr(prefs, "has_optixdenoiser_gpu_devices", lambda: False)():
+    s.cycles.denoiser = "OPTIX"
+    s.cycles.denoising_use_gpu = True
+device["denoiser"] = s.cycles.denoiser
+if quality == "proof":
     s.render.resolution_x = 1120
     s.render.resolution_y = 840
     s.cycles.samples = 8
     s.cycles.adaptive_min_samples = 4
-s.cycles.device = "CPU"
-if prepared["device"] != "CPU":
-    prefs = bpy.context.preferences.addons["cycles"].preferences
-    try:
-        prefs.compute_device_type = "CUDA"
-        prefs.refresh_devices()
-        for dev in prefs.devices:
-            dev.use = dev.type == "CUDA"
-        if any(dev.use for dev in prefs.devices):
-            s.cycles.device = "GPU"
-    except (TypeError, RuntimeError):
-        pass
-    if prepared["device"] == "CUDA" and s.cycles.device != "GPU":
-        raise RuntimeError("CUDA unavailable")
+elif quality == "ultra":
+    s.render.resolution_x = 5760
+    s.render.resolution_y = 4320
+    s.cycles.tile_size = 720
+print(
+    "Cycles",
+    device["backend"],
+    device["name"],
+    s.render.resolution_x,
+    "×",
+    s.render.resolution_y,
+    flush=True,
+)
 w = bpy.data.worlds.new("World")
 w.use_nodes = True
 s.world = w
@@ -110,7 +125,14 @@ data = np.load("raw.npz")
 info = {"via": [], "bounds": {}, "pads": []} if basic_only else get("films.json")
 if not basic_only:
     films = np.load("films.npz")
-report = dict(mode=mode, blender=bpy.app.version_string, inputs=prepared, marks={})
+report = dict(
+    mode=mode,
+    blender=bpy.app.version_string,
+    inputs=prepared,
+    marks={},
+    render_device=device,
+    resolved_quality=quality,
+)
 lo = np.min([p["lo"] for p in desc["parts"]], axis=0)
 hi = np.max([p["hi"] for p in desc["parts"]], axis=0)
 center = Vector((-(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0))
@@ -123,6 +145,7 @@ studio_offset = Vector((4.70, 0, 0))
 
 sys.path.insert(0, str(base))
 import surface
+import finishes
 
 sys.path.insert(0, str(base.parent / "engine"))
 import shaders
@@ -132,6 +155,13 @@ render.bpy = bpy
 render.shaders = shaders
 render.Vector = Vector
 mat = shaders.materials(prepared.get("palette", "green"), "enig")
+plan = get("appearance.json")
+decorate = plan["setting"] != "source"
+if decorate:
+    finishes.materials(mat, shaders)
+groups = {}
+for part in desc["parts"]:
+    groups.setdefault(part["names"][1].split("~")[0], []).append(part)
 origin = list(center + studio_offset * scale)
 z_min = -float(hi[2])
 # Use a higher grazing light to keep routed walls legible without making
@@ -193,6 +223,9 @@ for p in desc["parts"]:
     )
     if not fine and details["roles"][k].endswith("_print"):
         role = "step_print"
+    spec = plan["items"].get(ref, {})
+    if decorate and ref != "Board" and ref not in refined:
+        role = finishes.classify(p, spec, role, groups[ref], details.get("faces", {}).get(ref))
     verts, ix = np.unique(v.round(6), axis=0, return_inverse=True)
     ob = mesh(name, verts.tolist(), ix.reshape(-1)[f].tolist(), mat.get(role) or basic(name, c))
     ob["role"] = role
@@ -242,7 +275,11 @@ for p in desc["parts"]:
             for face in ob.data.polygons:
                 if face.normal.z > 0.96:
                     face.material_index = 1
-        elif role == "stamped" and ref.upper().startswith(("J", "CN")):
+        elif (
+            role == "stamped"
+            and ref.upper().startswith(("J", "CN"))
+            and not spec.get("family") == "usb-c"
+        ):
             # Retainers and formed contact feet can share a STEP colour.
             tinted = surface.contact_finish(
                 ob,
@@ -255,6 +292,8 @@ for p in desc["parts"]:
                 report["connector_finishes"][ref] = ob["finish_profile"]
             if tinted:
                 report.setdefault("warm_contacts", []).append(ref)
+    if spec and ref not in refined:
+        finishes.apply(ob, verts, p, ref, role, mat, details.get("faces", {}), report, surface, plan)
     if ref in profiles and surface.roll_passive(ob, verts, profiles[ref]):
         report.setdefault("rounded_groups", []).append(k)
     elif ref != "Board":
@@ -340,6 +379,16 @@ if fine:
         bond.data.shade_smooth()
         bond["on_carrier"] = ref
         report["module_bonds"][ref] = 1 + report["module_bonds"].get(ref, 0)
+if decorate:
+    finishes.led_interiors(details, desc, plan, mat, mesh, report, surface)
+if fine or plan["marks"]:
+    details.setdefault("lifts", {})
+    details.setdefault("faces", {})
+    info.setdefault("reflow", {})
+    info.setdefault("refs", {})
+    for ref, item in plan["items"].items():
+        info["refs"].setdefault(ref, {"package": item["package"]})
+    info.update(marks=plan["marks"], print_style=plan["styles"], finish_items=plan["items"])
     surface.finish_tops(details, info, mat, mesh, report)
 cam = bpy.data.cameras.new("82mm")
 cam.lens = 82
@@ -378,6 +427,23 @@ if prepared.get("azimuth") is not None or prepared.get("elevation") is not None:
     rot.translation = center + normal * dist
     o.matrix_world = rot
     cam.clip_end = max(1000, dist * 3)
+else:
+    # Preserve the calibrated hero shot. Only pull back if physical vertices
+    # (including tall modules) would cross the safety margin.
+    bpy.context.view_layer.update()
+    transform = o.matrix_world.copy()
+    offset = transform.translation - center
+    normal = transform.to_3x3().col[2].normalized()
+    aim = transform.translation - normal * offset.dot(normal)
+    needed = capture.fit_distance(
+        data, desc["parts"], np.asarray(aim), np.asarray(transform), cam.lens
+    )
+    delta = max(0.0, needed - offset.dot(normal))
+    if delta > 0.001:
+        transform.translation += normal * delta
+        o.matrix_world = transform
+    report["camera_retreat_mm"] = round(float(delta), 4)
+    cam.clip_end = max(1000, (offset.length + delta) * 3)
 cam.dof.use_dof = True
 focus = center + Vector((-0.30 * scale, -0.21 * scale, 0.68))
 cam.dof.focus_distance = (focus - o.location).length
@@ -394,15 +460,21 @@ report.update(
 import exposure
 
 profile = prepared.get("exposure", "balanced")
-if profile != "off":
-    report["meter"] = exposure.protect(s, profile, prepared.get("ev_bias", 0.0))
-    report["exposure"] = s.view_settings.exposure
-else:
-    report["meter"] = {"profile": "off"}
-s.render.filepath = "//actual.png"
-bpy.ops.wm.save_as_mainfile(filepath=str(out / "scene.blend"), compress=True)
-s.render.filepath = str(out / "actual.png")
-bpy.ops.render.render(write_still=True)
+try:
+    if profile != "off":
+        report["meter"] = exposure.protect(s, profile, prepared.get("ev_bias", 0.0))
+        report["exposure"] = s.view_settings.exposure
+    else:
+        report["meter"] = {"profile": "off"}
+    s.render.filepath = "//actual.png"
+    bpy.ops.wm.save_as_mainfile(filepath=str(out / "scene.blend"), compress=True)
+    s.render.filepath = str(out / "actual.png")
+    bpy.ops.render.render(write_still=True)
+except RuntimeError as exc:
+    retry = capture.retry_choice(device, prepared["device"], prepared["quality"], quality, exc)
+    if retry:
+        (out / "retry.json").write_text(json.dumps([device["backend"], *retry]), encoding="utf-8")
+    raise
 render.drop_text_chunks(out / "actual.png")
 report.update(
     renderer=s.cycles.device + " Cycles",

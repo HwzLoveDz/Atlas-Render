@@ -44,6 +44,11 @@ MINT = "#72e4c5"
 EDGE = "#293944"
 
 
+def sample_path(key):
+    """Use engineering files only. The optional example preset is opt-in."""
+    return "" if key == "parts" else str(SAMPLE / FIELDS[key][1])
+
+
 def ready():
     return runpy.run_path(str(ROOT / "install.py"))["current"](require_step=True)
 
@@ -52,7 +57,7 @@ def preflight(paths):
     """Report the highest available file set before starting the heavy worker."""
     have = {k for k, v in paths.items() if v.strip() and Path(v.strip().strip('"')).is_file()}
     if "step" not in have:
-        return "缺装配 STEP，请导出带器件的立创专业版 STEP。"
+        return "缺装配 STEP，请导出带独立板体与器件的装配 STEP。"
     if "gerber" not in have:
         return "可用基础档 · 增强还需同版 Gerber ZIP（含钻孔）。"
     missing = [k.upper() for k in ("bom", "cpl") if k not in have]
@@ -62,9 +67,20 @@ def preflight(paths):
 
 
 def command(
-    paths, idx, quality, palette, profile, device, out, check=False, side="bottom", az="", el=""
+    paths,
+    idx,
+    quality,
+    palette,
+    profile,
+    device,
+    out,
+    check=False,
+    side="auto",
+    az="",
+    el="",
+    appearance="auto",
 ):
-    extra = ["--side", side]
+    extra = ["--side", side, "--appearance", appearance]
     for flag, raw, low, high in [("--azimuth", az, -360, 360), ("--elevation", el, 10, 90)]:
         if raw.strip():
             try:
@@ -148,6 +164,9 @@ def perform(args, notify):
                     notify("stage", label + " " + s)
                 elif s.startswith(
                     (
+                        "Cycles ",
+                        "外观 · ",
+                        "按公开 C 编号",
                         "Downloading ",
                         "Using cached ",
                         "Collecting ",
@@ -252,11 +271,11 @@ class Studio:
             self.tabs.append(b)
         self.hint = label(right, "", 9, DIM)
         self.hint.pack(fill="x", pady=(0, 7))
-        for k, (title, name, _) in FIELDS.items():
+        for k, (title, _, _) in FIELDS.items():
             bar = tk.Frame(right, bg=BG)
             bar.pack(fill="x", pady=3)
             label(bar, title, 9, DIM, width=11).pack(side="left")
-            var = self.selected[k] = tk.StringVar(value=str(SAMPLE / name))
+            var = self.selected[k] = tk.StringVar(value=sample_path(k))
             entry = tk.Entry(
                 bar,
                 textvariable=var,
@@ -285,7 +304,7 @@ class Studio:
         self.options = []
         for i, (k, vals) in enumerate(
             [
-                ("成图", ("预览 1120", "正式 2880")),
+                ("成图", ("自动分辨率", "预览 1120", "正式 2880", "超清 5760")),
                 ("阻焊", tuple(PALETTES)),
                 ("高光", tuple(PROFILES)),
                 ("设备", ("AUTO", "CPU", "CUDA")),
@@ -298,7 +317,7 @@ class Studio:
             self.options.append(box)
         for i, (title, values) in enumerate(
             [
-                ("板面", ["底面", "顶面"]),
+                ("板面", ["自动选面", "底面", "顶面"]),
                 ("方位 °", ["", "0", "45", "90", "180", "-45"]),
                 ("仰角 °", ["", "30", "45", "60", "75", "90"]),
             ]
@@ -311,7 +330,14 @@ class Studio:
             ctrl.current(0)
             ctrl.grid(row=row, column=col + 1, padx=(0, 12), ipady=2)
             self.options.append(ctrl)
-        label(grid, "留空沿用原机位", 9, DIM).grid(row=3, column=2, columnspan=2)
+        label(grid, "外观", 9, DIM).grid(row=3, column=2, pady=4)
+        look = ttk.Combobox(
+            grid, values=("自动查立创", "仅用本地", "仅按原资料"), width=12, state="readonly"
+        )
+        look.current(0)
+        look.grid(row=3, column=3, padx=(0, 12), ipady=2)
+        self.options.append(look)
+        label(right, "自动查询公开立创编号和 TI 订货号。工程文件保留在本机。", 9, DIM).pack(fill="x")
         buttons = tk.Frame(right, bg=BG)
         buttons.pack(fill="x", pady=(14, 5))
         self.check = button(buttons, "仅检查", lambda: self.start(True))
@@ -348,7 +374,7 @@ class Studio:
             return
         self.demo = not self.demo
         for k, v in self.selected.items():
-            v.set(str(SAMPLE / FIELDS[k][1]) if self.demo else "")
+            v.set(sample_path(k) if self.demo else "")
         self.source.config(text="使用自己的板" if self.demo else "恢复样板")
         self.mode(self.idx if self.demo else 0)
 
@@ -365,9 +391,9 @@ class Studio:
             e.xview_moveto(1)
         self.hint.config(
             text=(
-                "STEP · 可选 BOM 隐藏空贴",
-                "STEP + Gerber · 可选 BOM 隐藏空贴",
-                "再加 BOM、CPL · 位号与焊脚",
+                "STEP · 可加 BOM 还原外观与空贴",
+                "STEP + Gerber · 可加 BOM 识别器件",
+                "再加 BOM、CPL · 核对位号、焊脚与顶标",
             )[idx]
         )
         self.title.config(text="FOC_Pocket2   /   可拆卸尾板" if self.demo else "自定义装配")
@@ -420,15 +446,16 @@ class Studio:
             args = command(
                 {k: v.get() for k, v in self.selected.items()},
                 self.idx,
-                "proof" if self.options[0].current() == 0 else "final",
+                ("auto", "proof", "final", "ultra")[self.options[0].current()],
                 PALETTES[opt[1]],
                 PROFILES[opt[2]],
                 opt[3],
                 out,
                 check,
-                "top" if opt[4] == "顶面" else "bottom",
+                {"顶面": "top", "底面": "bottom", "自动选面": "auto"}[opt[4]],
                 opt[5],
                 opt[6],
+                ("auto", "offline", "source")[self.options[7].current()],
             )
         except ValueError as e:
             self.status.config(text=str(e), fg="#ffad82")
@@ -438,7 +465,7 @@ class Studio:
         self.starttime = time.monotonic()
         self.stage = "准备中"
         self.estimated = (0 if ready() else 130) + (
-            30 if check else 135 if self.options[0].current() else 60
+            30 if check else (220, 60, 135, 380)[self.options[0].current()]
         )
         self.detail.config(text="耗时受下载速度、模型规模和设备影响。")
         for ctrl in [
@@ -471,7 +498,7 @@ class Studio:
                 for b in (self.source, self.check, self.go, *self.tabs):
                     b.config(state="normal")
                 for opt in self.options:
-                    opt.config(state="normal" if opt in self.options[5:] else "readonly")
+                    opt.config(state="normal" if opt in self.options[5:7] else "readonly")
                 self.mode(self.idx)
                 if k == "failed":
                     self.status.config(text="未完成 · 修正后可直接重试", fg="#ffad82")
@@ -489,6 +516,13 @@ class Studio:
                     else:
                         self.status.config(text="检查通过 · 结果目录内含 manifest.json")
                     receipt = json.loads((v / "manifest.json").read_bytes())
+                    if "resolution" in receipt:
+                        w, h = receipt["resolution"]
+                        gpu = receipt["render_device"]
+                        count = len(receipt.get("printed_marks", {}))
+                        self.status.config(
+                            text=f"完成 · {w} × {h} · {gpu['name']} · 器件顶标 {count} 处"
+                        )
                     alerts = list(receipt.get("notes", []))
                     if receipt.get("excluded"):
                         alerts.append("已排除 " + ", ".join(receipt["excluded"]))

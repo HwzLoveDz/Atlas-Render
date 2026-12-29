@@ -80,19 +80,19 @@ Run tests with the installed geometry interpreter and isolated mode. The geometr
 .\.atlas\studio\Scripts\python.exe -I -B tests/verify_native.py renders/basic renders/enhanced renders/fine
 ```
 
-如需单独验证不带外观 JSON 的使用方式，用四份工程文件再渲染一次，把输出目录作为第四个参数。脚本会重开这份工程，检查同一批 143 个焊点、过孔开窗和 44 个自动细化的器件，同时确认没有额外添加顶标或 U3 的定位点。前三份文件仍按各自的模式检查。
+默认精细模式只使用四份工程文件。检查 U3、Q1、D2 的原厂短码时，U3 应显示 CLG，年份和批次留空。定位凹点需同时匹配 STEP 散热焊盘的切角与丝印方标。要对照手动指定的示意字码，另渲染一份带外观 JSON 的场景，作为第四个参数传入。
 
 ```powershell
 $p = ".\samples\FOC_Pocket2"
-.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --bom "$p\bom.csv" --cpl "$p\cpl.csv" --quality final --out renders/auto
-.\.atlas\studio\Scripts\python.exe -I -B tests/verify_native.py renders/basic renders/enhanced renders/fine renders/auto
+.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --bom "$p\bom.csv" --cpl "$p\cpl.csv" --parts "$p\parts.json" --quality final --out renders/custom
+.\.atlas\studio\Scripts\python.exe -I -B tests/verify_native.py renders/basic renders/enhanced renders/fine renders/custom
 ```
 
-An optional fourth directory exercises the four-file Fine workflow. The test verifies the 44 automatic body profiles, joint contact and mask coverage without adding custom text or a mould index from the sample preset.
+By default, Fine uses four engineering files. The test checks 45 body profiles, solder contact, mask coverage and all three automatic manufacturer codes. U3's recessed index must agree with both the exposed-pad chamfer in the STEP model and the square on the silkscreen. The year and lot fields stay blank. The optional fourth directory tests explicit markings from `--parts`.
 
 ## 底面外观回归 / Visual regression
 
-用随附样板、默认机位和 `--parts` 跑完 `--quality final` 后，再单独执行下列检查。
+用随附样板和默认机位跑完 `--quality final` 后，执行下列检查。也可把目录换成 `renders/custom` 单独检查手动配置。
 
 ```powershell
 .\.atlas\geo\Scripts\python.exe -I -B tests/verify_appearance.py renders/fine

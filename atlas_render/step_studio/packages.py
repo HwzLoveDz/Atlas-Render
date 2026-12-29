@@ -273,7 +273,7 @@ def chip(ref, spec, groups, data, assignments, table):
         abs(actual_l - length) > length * 0.035
         or abs(actual_w - width) > width * 0.08
         or np.linalg.norm(center - np.array(spec["xy"]) * [-1, 1]) > 0.035
-        or abs(verts[:, 2].min()) > 0.035
+        or abs(verts[:, 2].min() - spec.get("seat_mm", 0)) > 0.035
         or not 0.20 * width <= height <= 1.40 * width
     ):
         return
@@ -567,6 +567,85 @@ def crystal(ref, spec, groups, data, assignments):
     ):
         solid.block(ref + "." + name, role, *center, angle, z, w, h, t, r, b, emit=emit)
     return dict(family="crystal", case="1210-4", lift_mm=0.064, lid_z_mm=0.415), bodies, {}
+
+
+def qfn_index(spec, assignments, legend):
+    """Confirm a clipped thermal pad against one isolated pin-one legend mark.
+
+    Use matched metal feet in fabrication coordinates. A nominal CPL rotation
+    alone has no universal zero. Reject incomplete, oblique and split cases.
+    """
+    if legend is None or len(assignments) < 9 or len(assignments) % 4 != 1:
+        return
+    if spec.get("offset", 1) > 0.04 or abs(math.remainder(spec["deg"], 90)) > 0.01:
+        return
+    x, y = spec["xy"]
+    feet = [foot for _, _, foot, _ in assignments]
+    center = [p for p in feet if p.contains(sh.Point(x, y))]
+    if len(center) != 1:
+        return
+    pad = center[0].simplify(0.004)
+    left, bottom, right, top = pad.bounds
+    w, h = right - left, top - bottom
+    if (
+        min(w, h) < 0.65
+        or abs(w - h) > 0.04
+        or abs(left + right - 2 * x) > 0.06
+        or abs(bottom + top - 2 * y) > 0.06
+        or len(pad.exterior.coords) != 6
+        or pad.interiors
+    ):
+        return
+    clip = pad.envelope.difference(pad)
+    if clip.geom_type != "Polygon" or len(clip.exterior.coords) != 4:
+        return
+    dx, dy = clip.bounds[2] - clip.bounds[0], clip.bounds[3] - clip.bounds[1]
+    if not 0.07 * w < dx < 0.35 * w or abs(dx - dy) > 0.03:
+        return
+    # The viewing transform flips X once for both board faces.
+    corner = ("N" if clip.centroid.y > y else "S") + ("W" if clip.centroid.x > x else "E")
+    pins = {k: [] for k in "NESW"}
+    for _, _, foot, window in assignments:
+        if foot is center[0]:
+            continue
+        u, v = foot.centroid.x - x, foot.centroid.y - y
+        if max(abs(u), abs(v)) < max(w, h) * 0.52 or abs(abs(u) - abs(v)) < 0.08:
+            return
+        side = ("W" if u > 0 else "E") if abs(u) > abs(v) else ("N" if v > 0 else "S")
+        pins[side].append((v if side in "WE" else u, window))
+    if any(len(row) != len(feet) // 4 for row in pins.values()):
+        return
+    candidates = []
+    for side, row in pins.items():
+        row.sort(key=lambda v: v[0])
+        for pos, window in (row[0], row[-1]):
+            if abs(pos) < 0.08:
+                return
+            end = (
+                (("N" if pos > 0 else "S") + side)
+                if side in "WE"
+                else (side + ("W" if pos > 0 else "E"))
+            )
+            for i in legend.query(window, predicate="dwithin", distance=0.52):
+                p = legend.geometries[i]
+                a, b, c, d = p.bounds
+                if not (
+                    0.13 < c - a < 0.6
+                    and abs((c - a) - (d - b)) < 0.032
+                    and p.area > 0.90 * (c - a) * (d - b)
+                ):
+                    continue
+                tx, ty = p.centroid.x - window.centroid.x, p.centroid.y - window.centroid.y
+                normal, tangent = (tx, ty) if side in "WE" else (ty, tx)
+                if (
+                    (normal if side in "WN" else -normal) > 0.2
+                    and abs(tangent) < 0.06
+                    and p.disjoint(window)
+                ):
+                    candidates.append((side, end))
+    # A square by the last lead, another dot, or a contradictory clip is ambiguous.
+    if candidates == [({"NW": "W", "SW": "S", "SE": "E", "NE": "N"}[corner], corner)]:
+        return corner
 
 
 def qfn(ref, spec, groups, data, style):

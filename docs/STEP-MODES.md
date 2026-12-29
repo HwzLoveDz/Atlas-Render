@@ -4,28 +4,43 @@
 
 |模式|所需文件|渲染内容|限制|
 |---|---|---|---|
-|基础|立创专业版导出的装配 STEP|器件几何、板边、材质与摄影棚|缺失的铜纹、丝印、精确焊盘留空。部分焊锡按端头估计|
+|基础|PCB 装配 STEP|器件几何、板边、材质与摄影棚|缺失的铜纹、丝印、精确焊盘留空。部分焊锡按端头估计|
 |增强|再给同一次改版的 Gerber ZIP（含钻孔）|所选面布线、沉金开窗、丝印，焊锡位置受钢网约束|没有器件资料时，保留模型自带标字|
 |精细|再给 BOM 与 CPL（CSV 或单工作表 XLSX），可附器件外观 JSON|对照位号与空贴，按封装细分材质，结合钢网细化焊锡|顶标按外部资料示意，焊锡和阻焊颜色为模拟|
 
 ```powershell
 .\atlas.cmd step board.step
 .\atlas.cmd step board.step --gerber fab.zip
-.\atlas.cmd step board.step --gerber fab.zip --bom bom.csv --cpl cpl.csv --parts parts.json --quality final
+.\atlas.cmd step board.step --gerber fab.zip --bom bom.csv --cpl cpl.csv --quality final
 ```
 
-不指定模式时按资料自动选择。也能显式传 `--mode basic`、`--mode enhanced` 或 `--mode fine`。指定的档位与输入不符时会停止并提示补充。只做检查用 `--check`，终稿用 `--quality final`（2880 × 2160、最多 56 采样）。输出默认在 renders 的新目录，另存可用 `--out` 指定不存在的路径。输入副本与中间网格只在临时目录处理。仅检查时只保存 manifest.json。正常出图生成 actual.png、scene.blend、manifest.json、actual.json 和只含成图的 share.zip。Blender 保存相对输出路径 //actual.png，复拍前请另存或改名以免覆盖。
+不用指定模式，程序会按输入自动选档。显式指定 `--mode basic`、`--mode enhanced` 或 `--mode fine` 时，资料不足会提示补充。加 `--check` 只做本地检查，生成 `manifest.json`。出图目录还包括 `actual.png`、`scene.blend`、`actual.json` 和只含成图的 `share.zip`。默认在 `renders` 下建新目录，可用 `--out` 另指定新目录。Blender 保存的相对输出路径是 `//actual.png`，复拍前请另存。
 
 ## 当前支持的输入
 
-- 仅支持已验证的 EasyEDA Pro 两级装配命名结构，板体为 Board，底面为 Z=0，底面元件在负 Z，毫米，同原点、无额外旋转和镜像。默认底面。用 `--side top` 选择顶面。方位角从相机位于板下方（−Y）朝右（+X）增加。仰角 90° 是俯视。在导出前检查模型完整性，缺件不会自动补造。
-- 增强需要单板 GKO、所选面的 GBL、GBS、GBP、GBO 或 GTL、GTS、GTP、GTO 和公制十进制 DRL。请使用同一次出图的文件，支持公制绝对坐标 X/Y 到 X/Y 的 G85 长槽，不支持拼板。板框与 STEP 外接范围、开窗和锡膏重叠都会核对，仍需人工确认版本与孔位，结果不能用于制造验收。
-- 支持 UTF-8、GB18030 CSV 和不含公式的单工作表 XLSX。首行必须是表头，所选面实装位号须能双向匹配。参照[中文样板](../samples/FOC_Pocket2)或[英文模板](../samples/templates)。支持常见立创字段组合，其他表头按模板重命名。
-- BOM 接受位号 / Designator / ref、制造商料号 / Manufacturer Part / mpn、封装 / Footprint / package、装配 / fit。一个单元格可列多个逗号分隔的位号。空贴写 DNP。转 PCB 为 no 或装配为 EXCLUDE 的行会记入排除清单。缺装配列或状态空白按实装处理，缺具体封装值会提示并保留 STEP 外形。
-- CPL 每个位置一行。位号 / Designator / ref、层 / Layer / side、中心X(mm) / Mid X / x_mm、中心Y(mm) / Mid Y / y_mm、旋转角度 / Rotation / deg。底层写 B、Bottom Layer 或底层。顶层写 T、Top Layer 或顶层。支持 mm、mil、in，表头与数值单位冲突会停止，未标数值默认 mm。角度单位为度。
+- 装配 STEP 要能区分板体和器件。保留层级和实例位号，板面平行 XY，建议把单块主板命名为 PCB。不要合并成单个实体。其他 EDA 可先用基础模式加 `--check` 核对板厚、器件分组和选面。核对缺件还需要 BOM 和 CPL。缺少位号的模型只按几何和原始颜色显示，不能逐件关联 BOM。
+- 只给 STEP 时，默认选凸出器件较多的一面。增强模式先看哪面有完整图层，两面都有时按器件数选择。精细模式也会核对 CPL 的面别，两面资料完整时选坐标行更多的一面。数量相同选底面。用 `--side top` 或 `--side bottom` 指定板面。方位角从相机位于 −Y 朝 +X 增加，仰角 90° 为俯视。
+- 增强、精细模式要求同版单板。STEP、Gerber、钻孔和贴装坐标共用原点和轴向，无额外旋转和镜像。提供板框、所选面的铜层、阻焊、锡膏、丝印和 Excellon 钻孔。支持 GKO、GM、GM1、GML、GBL/GBS/GBP/GBO、GTL/GTS/GTP/GTO，也识别 KiCad 常见的 Edge_Cuts 和 F/B 层文件名。钻孔优先使用明确标注 METRIC 或 INCH 的十进制绝对坐标，直槽用 G85。除 DRL 外，也识别带 M48 文件头的 TXT、XLN 和 EXC。省零坐标须给出 `FILE_FORMAT` 和 LZ/TZ。增量坐标、铣刀路径请重新导出。
+- 支持 UTF-8、GB18030 CSV 和不含公式的单工作表 XLSX。首行使用表头。识别 Altium Designer Pick and Place Locations 导出的表格前言，自动跳到 Designator 行。精细模式的所选面实装位号须能双向匹配。参照[中文样板](../samples/FOC_Pocket2)或[英文模板](../samples/templates)。支持常见立创字段组合，其他表头按模板重命名。
+- BOM 接受位号 / Designator / ref、制造商料号 / Manufacturer Part / mpn、封装 / Footprint / package、装配 / fit。精细模式的实装件需有制造商料号或立创编号（如 `LCSC Part #`）。手焊件可用 `fit=HAND` 并填写封装，仍需对应的 STEP 实体和 CPL 坐标。一个单元格可列多个逗号分隔的位号。空贴写 DNP。转 PCB 为 no 或装配为 EXCLUDE 的行会记入排除清单。缺装配列或状态空白按实装处理。
+- CPL 每个位置一行。支持位号 / Designator / ref、层 / Layer / side、中心X(mm) / Mid X / PosX / x_mm、中心Y(mm) / Mid Y / PosY / y_mm、旋转角度 / Rotation / Rot / deg。底层可写 B、back、Bottom Layer 或底层，顶层可写 T、front、Top Layer 或顶层。支持 mm、mil、in，表头与数值单位冲突会停止，未标数值默认 mm。角度单位为度。
 - 实装 BOM 请提供匹配 CPL，或一并裁成所选面集合。重复位号、坐标异常、未知面、缺实装模型、未知的所选面实例和空贴实例身份冲突会停止。位置以 STEP 为准，CPL 用来核对平面中心，不自动移动器件，也不证明封装、方向和引脚正确。
 - 可选的器件外观 JSON 支持单行、双行顶标、触点色、片式器件外观尺寸和陶瓷色号。没有这些资料时省略 `--parts`。详见下方[器件外观](#器件外观)。
-- 阻焊可设 `--palette green|blue|black|red|purple|white`（任选一项），默认绿，焊盘默认沉金。焊锡为外观近似，未模拟回流焊或焊接质量。精细档的封装细化目前覆盖常用无源、QFN、USIP 等少量类型，无料号联网下载。
+- 阻焊可设 `--palette green|blue|black|red|purple|white`（任选一项），默认绿，焊盘默认沉金。焊锡为外观近似，未模拟回流焊或焊接质量。精细档的封装细化目前覆盖常用无源、QFN、USIP 等部分类型。
+
+### 其他 EDA 的导出示例
+
+- **[KiCad 10](https://docs.kicad.org/10.0/en/cli/cli.html)** 可用 `kicad-cli pcb export step --subst-models -o board.step board.kicad_pcb`。保留器件，避免合并几何。只有 VRML 模型时，`--subst-models` 需要能找到同名的 STEP 或 IGS。精细模式还要检查贴片表是否漏掉手焊插座。
+- **[Altium Designer](https://www.altium.com/documentation/altium-designer/design-tools-interfacing/mechanical-data-import-export)** 在 PCB 编辑器中选 **File → Export → STEP 3D**，在 3D 器件和焊盘孔选项中导出全部所需对象，关闭 **Export as Single Part**。只导出了裸板时，先确认器件封装已关联 3D 模型。
+- 先运行 `.\atlas.cmd step board.step --check`。如需叠加铜层，用同一原点导出 Gerber、钻孔和贴装表，避免在任一文件里单独平移或翻转底层。
+
+| 工程 | 已验证 | 需要留意 |
+|---|---|---|
+| [KiCad 10 · Dukki Bridge](https://github.com/lachlanhurst/dukki/tree/889d3ad7a3d381e258b0a792caa97122c5b641fe/hardware/bridge) | 基础、增强、精细 | STEP 中有 66 个位号。原机贴表只有 54 个。精细验证额外从同版 PCB 文件补入了 10 个连接器和 2 个模块的封装、面别和位置，单列为手焊件。 |
+| [KiCad 5.1 · EJA-M Buoy](https://github.com/leonardoward/eja-m-pcb-design/tree/8136def2e6b3cd1a0b78e0333b1449027323a0f3/buoy-c) | 基础、增强 | 这份 STEP 没有器件位号。可显示几何和 Gerber 细节，精细模式需要重新导出带位号的装配。 |
+| [Altium Designer · BitDogLab V7](https://github.com/BitDogLab/BitDogLab/tree/dc78dca9242cf40a0fdf8abd657a1aa9497610ea/pcb-prototyping/BitDogLab%20V7) | 基础、增强 | 增强档识别了 GM 板框和 TXT 钻孔。原表的标志行没有贴装坐标。STEP 有 90 个位号，缺少贴装表内的 J3、J4，部分模块的坐标参考点也不同。仅验证导入和叠图。 |
+
+验证针对表里的具体导出文件。其他版本请先核对 `manifest.json` 中的 `assembly`、`side`、`gerber_layers` 和贴装检查结果，再查看渲染图。
 
 ## 装配与板面
 
@@ -55,6 +70,15 @@
 
 ## 器件外观
 
+只用四份工程文件即可自动查料，基础和增强模式可用 `--appearance-bom`（同 `--dnp-bom`）增加外观和空贴信息。保留制造商料号、立创编号、标称值与精度。缺料号时，只尝试从 STEP 的完整标识精确匹配已知型号。
+
+- 默认 `--appearance auto`。先读取全部有效缓存，再联网补查最多 20 个不同的立创 C 编号。优先查接口、按键、电感和 LED，同类优先查占板面积大的器件。相同编号共用查询结果，各位号分别核对型号。仍有余量时会重试缺失的商品图。
+- 匹配 TI 物料时还会用公开订货号查原厂顶标。不会上传设计文件、位号或坐标。商品摘要、图片摘要和来源在本地缓存 30 天，原图不写进工程。断网、超时或资料缺失时保留可用的本地规则。
+- `--offline` 使用本地规则和已有缓存，`--appearance source` 关闭自动材质细分与顶标补充。两者均不发起物料查询。首次安装依赖可按[离线安装说明](TESTING.md)准备。
+- 顶标优先用 `--parts` 和 BOM 明示值。BOM 的 `marking` 写 `NONE` 可指定该件不印字。原厂短码和按实物图核对的字码优先于根据阻值、电感值或芯片料号推算的示意字码。不生成批号、日期和厂标。小尺寸片阻通常留空，LED 默认不点亮，极性条依原模型保留。
+- 精细模式下，部分方形 QFN 可从 STEP 散热焊盘的切角和丝印层独立方标推断定位凹点。两处方向须一致，且需要完整的外围引脚和钢网匹配。方向有歧义时保留原模型。以 [MA600A](https://www.monolithicpower.com/en/documentview/productdocument/index/version/2/document_type/Datasheet/lang/EN/sku/MA600A#page=3) 为例，自动顶标只输出 `CLG`，为年份和批次预留空位。
+- 在 `manifest.json` 的 `appearance.items` 查看每件的 `basis`。其中 `manufacturer` 是原厂资料，`product-photo` 是已核对的实物图，`value-illustration` 和 `model-illustration` 均为示意。比较 `planned_marks`、`printed_marks` 和 `actual.json` 里的 `unprinted_marks` 可定位缺少可印平面的器件。商品图用于外观判断，器件位置和外形仍以装配模型为准。
+
 以下是[样板配置](../samples/FOC_Pocket2/parts.json)的节选。只需短码时可以省略 `style` 和 `warm_contacts`。
 
 ```json
@@ -75,6 +99,8 @@
 - `"ceramic_tones": {"C5": 4}` 可给实装电容指定 1 至 4 号陶瓷色。只有外观选项、没有顶标时，保留 `"marks": {}`。
 
 ## 曝光与高光
+
+渲染默认选择一块可用的 Cycles 独显。自动分辨率在精细模式检测到至少 7500 MiB 总显存及 3072 MiB 可用显存时选 5760 × 4320，其他 GPU 选 2880 × 2160，CPU 选 1120 × 840。可显式使用 `--quality proof`、`--quality final` 或 `--quality ultra`，分别对应这三种宽度中的 1120、2880、5760。用 `render_device`、`resolution` 和 `resolved_quality` 核对实际结果。
 
 三档输入默认开启自动测光，也适用于普通的 demo 和 render。已有工程复拍时保持机位和灯光不变。先用 Cycles 在同一个镜头下做低采样试渲染，读取线性亮度分布，再结合画面中间调和亮度的第 99 百分位决定 EV。高光保护使用 Blender 合成节点，只压缩超过阈值的亮部，并让红、绿、蓝共用同一缩放比例。节点保存在 Blender 工程里。
 

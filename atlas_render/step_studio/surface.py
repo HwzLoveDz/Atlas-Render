@@ -438,7 +438,9 @@ def plaque(name, xy, z, wh, angle, radius, height, material, mesh):
     ob.rotation_euler[2] = angle
     if height > 0.006:
         soften(ob, "brushed", (2 * w, 2 * h, height), True)
-        ob.modifiers[-1].width = min(height * 0.41, r * 0.4)
+        bevel = ob.modifiers.get("Edge highlights")
+        if bevel is not None:
+            bevel.width = min(height * 0.41, r * 0.4)
     return ob
 
 
@@ -485,10 +487,54 @@ def finish_tops(details, info, mat, mesh, report):
         if ref not in labels:
             continue
         spec = styles.get(ref, {})
+        item = info.get("finish_items", {}).get(ref, {})
+        category = item.get("family")
         profile = info["reflow"].get("profiles", {}).get(ref, {})
-        if "top_z_mm" in profile:
+        if profile.get("family") == "thick-film":
+            # The fitted ink strip sits on the optical resistor, not its STEP donor.
+            strip = next(
+                (
+                    np.asarray(v)
+                    for n, role, v, *_ in details.get("bodies", [])
+                    if n.split(".", 1)[0] == ref and role == "resblack"
+                ),
+                None,
+            )
+            if strip is None:
+                continue
+            z = float(strip[:, 2].max())
+            xy = (strip[:, :2].min(0) + strip[:, :2].max(0)) / 2
+            wh = np.minimum(wh, profile["dimensions_mm"][:2])
+        elif "top_z_mm" in profile:
             z = profile["top_z_mm"]
-        elif "SOT" in info["refs"][ref]["package"].upper() and face["coverage"] > 0.92:
+        elif (
+            face.get("legend_fill")
+            and category == "chip"
+            and item.get("basis") != "parts-file"
+            and not profile
+        ):
+            tris = np.asarray(face["legend_fill"], dtype=float)
+            coords = tris.reshape(-1, 2)
+            verts, ids = np.unique(coords, axis=0, return_inverse=True)
+            ix = ids.reshape((-1, 3))
+            # Keep all triangle normals pointing outwards.
+            x, y = (tris[:, 1] - tris[:, 0]).T
+            u, v = (tris[:, 2] - tris[:, 0]).T
+            invert = x * v < y * u
+            ix[invert] = ix[invert, ::-1]
+            mesh(
+                ref + " legend fill",
+                np.column_stack((verts, np.full(len(verts), z + 0.001))).tolist(),
+                ix.tolist(),
+                mat["epoxy"],
+            )
+            report.setdefault("covered_generic_legend", []).append(ref)
+            z += 0.001
+        elif (
+            "SOT" in info["refs"][ref]["package"].upper()
+            and face["coverage"] > 0.92
+            and item.get("basis") in (None, "parts-file")
+        ):
             plaque(
                 ref + " overprint",
                 xy,
@@ -502,12 +548,22 @@ def finish_tops(details, info, mat, mesh, report):
             )
             report.setdefault("covered_generic_legend", []).append(ref)
             z += 0.003
+        if item.get("basis") not in (None, "parts-file") and category in (
+            "chip",
+            "resistor",
+            "inductor",
+        ):
+            if min(wh) < 0.32 or face["coverage"] < 0.75:
+                continue
+            if category == "resistor" and min(wh) < 0.57:
+                continue
         rot = math.radians(spec["angle"]) if "angle" in spec else angle
         txt = labels[ref]
         rows = txt.split("\n")
-        longest = max(len(t) for t in rows)
+        longest = max(max(len(t) for t in rows), spec.get("reserved_columns", 0))
+        row_count = max(len(rows), spec.get("reserved_rows", 0))
         c, s = abs(math.cos(rot - angle)), abs(math.sin(rot - angle))
-        hx, hy = (0.72 * longest, 1.05 * len(rows) + 0.30 * bool(spec.get("bar")))
+        hx, hy = (0.72 * longest, 1.05 * row_count + 0.30 * bool(spec.get("bar")))
         size = min(
             spec.get("size", 0.50), wh[0] * 0.85 / (hx * c + hy * s), wh[1] * 0.9 / (hx * s + hy * c)
         )
@@ -518,22 +574,32 @@ def finish_tops(details, info, mat, mesh, report):
             curve.align_y = "CENTER"
             curve.space_character = 1.13
             curve.size = size * (0.95 if i else 1.0)
-            ob = bpy.data.objects.new(ref + " manufacturer code (illustrative)", curve)
+            ob = bpy.data.objects.new(ref + " package marking", curve)
+            ob["package_ref"] = ref
+            ob["mark_basis"] = item.get("basis", "parts-file")
             bpy.context.scene.collection.objects.link(ob)
-            y = ((len(rows) - 1) / 2 - i) * size * 0.882 - (0.062 * size if spec.get("bar") else 0)
+            y = ((row_count - 1) / 2 - i) * size * 0.882 - (0.062 * size if spec.get("bar") else 0)
+            x = 0.025 * size if spec.get("bar") else 0
+            x -= 0.34 * size * max(0, spec.get("reserved_columns", 0) - len(line))
             ob.location = (
-                *local_point(xy, rot, size * 0.025 if spec.get("bar") else 0, y),
+                *local_point(xy, rot, x, y),
                 z + 0.002,
             )
             ob.rotation_euler[2] = rot
             ob.scale.x = spec.get("aspect", 1.0)
             curve.materials.append(
-                mat["laserMetal"]
+                mat["printWhite"]
+                if category == "resistor"
+                else mat["printDark"]
+                if category == "inductor" and item.get("tone") != "graphite"
+                else mat["printWhite"]
+                if category == "inductor"
+                else mat["laserMetal"]
                 if crystal
                 else mat["submark" if i else "mark" if spec.get("bar") else "muted"]
             )
         if spec.get("bar"):
-            y = (0.441 * len(rows) + 0.366) * size
+            y = (0.441 * row_count + 0.366) * size
             plaque(
                 ref + " print bar",
                 local_point(xy, rot, 0, y),

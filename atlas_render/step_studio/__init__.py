@@ -1,4 +1,4 @@
-"""Source-led, single-view pipeline for EasyEDA Pro STEP assemblies."""
+"""Source-led, single-view pipeline for PCB STEP assemblies."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,25 +12,31 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 GUIDE = {
     "basic": "基础 · 装配 STEP 还原几何与材质。加同版 Gerber ZIP 可还原铜纹、焊盘与丝印。",
-    "enhanced": "增强 · STEP + Gerber。加对应 BOM、CPL 与顶标资料可核对装配和器件外观。",
-    "fine": "精细 · 逐位号核对 BOM 与所选面 CPL。顶标以所提供资料为准，焊锡为外观模拟。",
+    "enhanced": "增强 · STEP + Gerber。加同版 BOM、CPL 可核对装配。",
+    "fine": "精细 · 逐位号核对 BOM 与所选面 CPL。自动匹配器件外观与顶标，用户资料优先。",
 }
 
 
 def register(commands):
     p = commands.add_parser(
         "step",
-        help="Basic / Enhanced / Fine · EasyEDA STEP top / bottom view",
+        help="Basic / Enhanced / Fine · PCB STEP top / bottom view",
         description="\n".join(GUIDE.values()),
     )
     p.add_argument("assembly", type=Path)
-    p.add_argument("--side", choices=["top", "bottom"], default="bottom")
+    p.add_argument(
+        "--side",
+        choices=["auto", "top", "bottom"],
+        default="auto",
+        help="Pick a populated side or specify a view",
+    )
     p.add_argument("--azimuth", type=float, help="绕板方位角，0 从下向上看")
     p.add_argument("--elevation", type=float, help="仰角 10–90 度")
     p.add_argument(
         "--dnp-bom",
+        "--appearance-bom",
         type=Path,
-        help="Optional BOM for explicit DNP suppression in basic / enhanced mode",
+        help="Optional BOM for component appearance and DNP suppression in Basic / Enhanced",
     )
     for key in ["gerber", "bom", "cpl", "parts", "out"]:
         p.add_argument("--" + key, type=Path)
@@ -48,7 +54,19 @@ def register(commands):
     p.add_argument(
         "--palette", choices=["green", "black", "blue", "red", "purple", "white"], default="green"
     )
-    p.add_argument("--quality", choices=["proof", "final"], default="proof")
+    p.add_argument(
+        "--quality",
+        choices=["auto", "proof", "final", "ultra"],
+        default="auto",
+        help="Auto by Cycles device / 1120 / 2880 / 5760 pixels",
+    )
+    p.add_argument(
+        "--appearance",
+        choices=["auto", "offline", "source"],
+        default="auto",
+        help="Auto: check public LCSC codes and matched TI order codes. Offline: cache and local rules. Source: skip automatic markings and materials.",
+    )
+    p.add_argument("--offline", action="store_true", help="Never query external component sources")
     p.add_argument(
         "--check", action="store_true", help="Prepare and validate inputs without launching Blender."
     )
@@ -69,6 +87,27 @@ def sha(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+def choose_side(parts, height):
+    """Count components once, not triangles or the solder tails on the opposite side."""
+    sides = {}
+    for p in parts:
+        name = p["names"][1].split("~")[0]
+        if name == "Board" or name.lower() in (
+            "topcopper",
+            "bottomcopper",
+            "topsilkscreen",
+            "bottomsilkscreen",
+        ):
+            continue
+        top, bottom = sides.get(name, (0, 0))
+        sides[name] = max(top, p["hi"][2] - height), max(bottom, -p["lo"][2])
+    return (
+        "top"
+        if sum(int(a > b) - int(a < b) for a, b in sides.values() if max(a, b) > 0.035) > 0
+        else "bottom"
+    )
+
+
 def assemble(opts, out, geo, studio, environment):
     from .tabular import normalize, match
 
@@ -76,7 +115,7 @@ def assemble(opts, out, geo, studio, environment):
         raise ValueError("仰角范围为 10 到 90 度")
     if opts.azimuth is not None and not -360 <= opts.azimuth <= 360:
         raise ValueError("方位角范围为 -360 到 360 度")
-    top = opts.side == "top"
+    side = opts.side
     mode = choose(opts.gerber, opts.bom, opts.cpl, opts.parts, opts.mode)
     if mode == "fine" and opts.dnp_bom:
         raise ValueError("精细档请只使用 --bom 和 --cpl，避免两份装配表冲突")
@@ -97,33 +136,38 @@ def assemble(opts, out, geo, studio, environment):
     sources = {k: v.resolve(strict=True) for k, v in files.items() if v}
     print("[1/5] 检查输入和装配表", flush=True)
     hashes = {name: sha(p) for name, p in sources.items()}
-    data = normalize(opts.bom, opts.cpl, opts.parts, "T" if top else "B") if mode == "fine" else None
     from .tabular import read, filter_population
+    from .camlib import check_layers, available_sides
 
-    population = data["bom"] if data else read(opts.dnp_bom, "BOM")[0] if opts.dnp_bom else {}
+    layer_files = {}
+    if opts.gerber and zipfile.is_zipfile(opts.gerber):
+        with zipfile.ZipFile(opts.gerber) as z:
+            if sum(f.file_size for f in z.infolist()) > 256 * 1024**2:
+                raise ValueError("制板包解压后超过 256 MiB，请仅保留单板所需文件")
+            if side == "auto" and mode == "fine":
+                rows = [p["side"] for p in read(opts.cpl, "CPL")[0].values()]
+                if len(set(rows)) == 1 or len(available_sides(z)) == 2:
+                    side = "top" if rows.count("T") > rows.count("B") else "bottom"
+            if side != "auto" or len(available_sides(z)) < 2:
+                side, layer_files = check_layers(z, side)
+    top = side == "top"
+    data = normalize(opts.bom, opts.cpl, opts.parts, "T" if top else "B") if mode == "fine" else None
+
+    population = (
+        data["bom"] if data else read(opts.dnp_bom, "BOM", optional=True)[0] if opts.dnp_bom else {}
+    )
     if data:
         for msg in data["notes"]:
             print("提示 ·", msg, flush=True)
         if data["excluded"]:
             print("排除项", data["excluded"], flush=True)
-    if opts.gerber:
-        if not zipfile.is_zipfile(opts.gerber):
-            raise ValueError("请提供含钻孔的单板 Gerber ZIP")
-        with zipfile.ZipFile(opts.gerber) as z:
-            if sum(f.file_size for f in z.infolist()) > 256 * 1024**2:
-                raise ValueError("制板包解压后超过 256 MiB，请仅保留单板所需文件")
-            for ext in (
-                (".GTL", ".GTS", ".GTO", ".GTP", ".GKO")
-                if top
-                else (".GBL", ".GBS", ".GBO", ".GBP", ".GKO")
-            ):
-                if sum(f.upper().endswith(ext) for f in z.namelist()) != 1:
-                    raise ValueError("Gerber 需要且只能有一份 " + ext)
-            if not any(f.upper().endswith(".DRL") for f in z.namelist()):
-                raise ValueError("缺少公制钻孔 DRL")
+    if opts.gerber and not zipfile.is_zipfile(opts.gerber):
+        raise ValueError("请提供含钻孔的单板 Gerber ZIP")
     receipt = dict(
         mode=mode,
-        side=opts.side,
+        side=side,
+        requested_side=opts.side,
+        gerber_layers=layer_files,
         azimuth=opts.azimuth,
         elevation=opts.elevation,
         files=hashes,
@@ -165,13 +209,24 @@ def assemble(opts, out, geo, studio, environment):
 
         print("[2/5] 读取 STEP 装配与所选面模型", flush=True)
         worker("read_step.py", "board.step", "raw")
-        parts = json.loads((work / "raw.json").read_bytes())["parts"]
-        if any(len(p["names"]) < 2 for p in parts) or not any(
-            p["names"][1].startswith("Board~") for p in parts
-        ):
-            raise ValueError("需要含 Board~ 板体的立创专业版装配 STEP，单个实体不适用")
-        receipt["source_groups"] = len(parts)
         descriptor = json.loads((work / "raw.json").read_bytes())
+        parts = descriptor["parts"]
+        receipt["source_groups"] = len(parts)
+        receipt["assembly"] = layout = descriptor["assembly"]
+        if repairs := layout.get("retessellated_planes"):
+            note = f"按 STEP 闭合边界重新剖分了 {len(repairs)} 个微小平面，原面积与网格面积见 assembly.retessellated_planes"
+            receipt.setdefault("notes", []).append(note)
+            print(note, flush=True)
+        if layout.get("ambiguous_refs") and population:
+            raise ValueError(
+                "STEP 有重复实例位号，不能自动配对 BOM，请核对 " + str(layout["ambiguous_refs"])
+            )
+        if layout.get("unnamed_groups"):
+            note = f"{layout['unnamed_groups']} 组无位号实体，仅保留几何，不推断物料"
+            if data:
+                raise ValueError(note + "。精细档请保留器件位号。")
+            receipt.setdefault("notes", []).append(note)
+            print(note, flush=True)
         receipt["empty_shapes"] = sorted(
             {n[1].split("~")[0] for n in descriptor.get("empty", []) if len(n) > 1}
         )
@@ -200,6 +255,15 @@ def assemble(opts, out, geo, studio, environment):
         hidden = [p for p in descriptor["parts"] if p["names"][1].split("~", 1)[0].upper() in dropped]
         if hidden:
             descriptor["unpopulated"] = hidden
+        if side == "auto":
+            side = choose_side(parts, layout["thickness_mm"])
+            receipt["side"] = side
+            if opts.gerber:
+                with zipfile.ZipFile(work / "fab.zip") as z:
+                    _, receipt["gerber_layers"] = check_layers(z, side)
+            top = side == "top"
+        if opts.side == "auto":
+            print("自动选面 ·", "顶面" if top else "底面", flush=True)
         if top:
             import numpy as np
 
@@ -214,7 +278,13 @@ def assemble(opts, out, geo, studio, environment):
                 p["lo"], p["hi"] = points.min(0).tolist(), points.max(0).tolist()
             np.savez(work / "raw.npz", **arrays)
             descriptor["top"] = True
-        if top or dropped:
+        from .assembly import seating_plane
+
+        seat = seating_plane(parts + hidden)
+        if seat:
+            layout["component_datum_mm"] = seat
+            print(f"按装配实体检测到共同的贴装间隙 {seat} mm，保留模型坐标", flush=True)
+        if top or dropped or seat:
             descriptor["parts"] = parts
             dump("raw.json", descriptor)
             if dropped:
@@ -234,8 +304,10 @@ def assemble(opts, out, geo, studio, environment):
                 lookup[k.upper()]: v for k, v in data.get("print_style", {}).items()
             }
             data["warm_contacts"] = [lookup[k.upper()] for k in data.get("warm_contacts", [])]
+            data["auto_indices"] = opts.appearance != "source"
             dump("tables.json", data)
-            receipt.update(excluded=data["excluded"], notes=data["notes"])
+            receipt.update(excluded=data["excluded"], hand_fitted=data["hand_fitted"])
+            receipt.setdefault("notes", []).extend(data["notes"])
         print("[3/5] 核对板框、开窗和贴装位置", flush=True)
         if mode != "basic":
             worker("layers.py")
@@ -281,17 +353,42 @@ def assemble(opts, out, geo, studio, environment):
             for note in films.get("reflow", {}).get("warnings", []):
                 print("提示 ·", note, flush=True)
                 receipt.setdefault("notes", []).append(note)
+        from .appearance import plan
+
+        setting = opts.appearance
+        if setting == "auto" and (opts.offline or opts.check):
+            setting = "offline"
+        appearance = plan(parts, population, setting, data, receipt.get("reflow", {}).get("profiles"))
+        receipt["appearance"] = appearance
+        receipt["planned_marks"] = appearance["marks"]
+        dump("appearance.json", appearance)
+        print(
+            f"外观 · {setting} · 计划顶标 {len(appearance['marks'])} · 已匹配商品图 {appearance['images']} 种",
+            flush=True,
+        )
         worker("step_finish.py", ".")
         if not opts.check:
             dump("manifest.json", dict(receipt, files=inputs))
             print("[4/5] 建立材质，测光并渲染", flush=True)
-            with TemporaryDirectory() as env:
-                subprocess.run(
-                    [studio, "-I", "-B", "-X", "utf8", HERE / "photograph.py"],
-                    cwd=work,
-                    env=environment(env),
-                    check=True,
-                )
+            retry = work / "retry.json"
+            for attempt in range(2):
+                with TemporaryDirectory() as env:
+                    process = subprocess.run(
+                        [studio, "-I", "-B", "-X", "utf8", HERE / "photograph.py"],
+                        cwd=work,
+                        env=environment(env),
+                    )
+                if not process.returncode:
+                    break
+                if attempt or opts.device != "AUTO" or not retry.exists():
+                    process.check_returncode()
+                previous, backend, resolution = json.loads(retry.read_bytes())
+                if backend not in ("CPU", "CUDA") or resolution not in ("proof", "final", "ultra"):
+                    process.check_returncode()
+                note = f"{previous} 渲染失败，已切换到 {backend} · {resolution}"
+                receipt.setdefault("notes", []).append(note)
+                print(note, flush=True)
+                dump("manifest.json", dict(receipt, files=inputs, device=backend, quality=resolution))
             result = json.loads((work / "actual.json").read_bytes())
             for kind, skipped in (
                 ("未找到可用的顶标平面", result.get("unprinted_marks", [])),
@@ -308,6 +405,10 @@ def assemble(opts, out, geo, studio, environment):
                     receipt.setdefault("notes", []).append(note)
             if sha(work / "actual.png") != result["png"]:
                 raise ValueError("PNG 核验失败")
+            receipt["render_device"] = result["render_device"]
+            receipt["resolution"] = result["resolution"]
+            receipt["resolved_quality"] = result["resolved_quality"]
+            receipt["printed_marks"] = result["marks"]
             result["inputs"] = receipt
             dump("actual.json", result)
             with zipfile.ZipFile(work / "share.zip", "w") as z:

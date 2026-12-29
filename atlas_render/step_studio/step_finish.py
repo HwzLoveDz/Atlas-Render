@@ -16,6 +16,28 @@ def matte(p):
     large = max(a)
     if ref == "BOARD":
         return "laminate"  # Board face finish is geometric, independent of STEP colour.
+    if p.get("source_names") and abs(p["hi"][2] + p.get("seat_mm", 0)) < 0.024:
+        if color and 0.44 < min(color) and max(color) < 0.93 and max(color) - min(color) < 0.13:
+            return "nickel" if re.fullmatch(r"[RCF]\d+", ref) else "stamped"
+        if (
+            color
+            and color[0] > 0.54
+            and color[1] > 0.34
+            and color[2] < 0.32
+            and "LED" in p["names"][1].upper()
+        ):
+            return "electrode"
+        if color is None and (
+            ref.startswith("L")
+            and a[2] < 0.12
+            or ref.startswith("Q")
+            and "TO-252" in p["names"][1].upper()
+        ):
+            return "stamped"
+    if ref.startswith("@") and p.get("source_names") and color:
+        # An anonymous assembly can still carry valid STEP colours. Do not
+        # replace them with a generic epoxy body or assign a made-up identity.
+        return "stepRGB"
     if re.match("J|CN", ref):
         if min(a) <= 0.011 and -p["hi"][2] > 0.045 and max(a) > 0.1:
             # Flat library print on a connector housing, not an extra moulding.
@@ -120,7 +142,38 @@ def fillet(rect):
     return (rings, faces)
 
 
-def top_faces(parts, arrays, refs):
+def legend_fill(triangles, hull):
+    """Find a row of recessed CAD text on a flat mould without filling its index dot."""
+    from shapely import get_parts, polygons, constrained_delaunay_triangles
+
+    if len(triangles) < 24 or len(triangles) > 20000:
+        return []
+    flat = union_all(polygons(triangles), grid_size=0.0002)
+    if flat.is_empty:
+        return []
+    skin = max(get_parts(flat), key=lambda p: p.area)
+    if skin.geom_type != "Polygon" or skin.area < 0.75 * hull.area:
+        return []
+    # Ignore sliver gaps in tessellated planes. A single dimple, or a pair of
+    # mould holes, must never be mistaken for a library package legend.
+    holes = [
+        Polygon(r) for r in skin.interiors if 0.0005 * hull.area < Polygon(r).area < 0.09 * hull.area
+    ]
+    glyphs = [p for p in holes if 4 * np.pi * p.area < 0.73 * p.length**2]
+    if len(glyphs) < 3:
+        return []
+    row = union_all(glyphs).convex_hull
+    if row.area > 0.40 * hull.area or row.area < 0.025 * hull.area:
+        return []
+    # Include circular letters inside the row, but keep other holes intact.
+    fill = row.buffer(0.008, quad_segs=2).intersection(hull.buffer(-0.003))
+    for p in holes:
+        if not row.covers(p.centroid):
+            fill = fill.difference(p.buffer(0.004))
+    return [list(t.exterior.coords)[:3] for t in get_parts(constrained_delaunay_triangles(fill))]
+
+
+def top_faces(parts, arrays, refs, physical=()):
     """Find the largest flat printable surface, in the viewed face coordinates."""
     surfaces = {}
     for p in parts:
@@ -136,6 +189,14 @@ def top_faces(parts, arrays, refs):
         from shapely import MultiPoint
 
         hull = MultiPoint(face).convex_hull
+        if ref in physical:
+            triangles = arrays[k + "f"]
+            top_verts = v[:, 2] > z - 0.0002
+            tri = v[triangles[top_verts[triangles].all(axis=1)], :2]
+            edge1, edge2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+            area = 0.5 * np.abs(edge1[:, 0] * edge2[:, 1] - edge1[:, 1] * edge2[:, 0]).sum()
+            if area < 0.54 * hull.area or z - v[:, 2].min() < 0.015:
+                continue
         if hull.area < 0.05 or hull.area < 0.62 * hull.minimum_rotated_rectangle.area:
             continue
         rect = np.asarray(hull.minimum_rotated_rectangle.exterior.coords)[:4]
@@ -163,6 +224,10 @@ def top_faces(parts, arrays, refs):
             or (abs(prev["z"] - z) <= 0.004 and np.prod(prev["wh"]) >= np.prod(wh))
         ):
             continue
+        if ref in physical and matte(p) == "epoxy" and area < 0.985 * hull.area:
+            patch = legend_fill(tri, hull)
+            if patch:
+                item["legend_fill"] = patch
         surfaces[ref] = item
     for p in parts:
         ref = p["names"][1].split("~")[0]
@@ -218,6 +283,11 @@ def process(folder):
                 used.append(rect)
                 joints.append([p["names"][1].split("~")[0], *shape])
     detail = json.loads(reflow.read_bytes()) if reflow.exists() else {"joints": joints}
+    plan = folder / "appearance.json"
+    look = json.loads(plan.read_bytes()) if plan.exists() else {}
+    labels = set(look.get("marks", {}))
+    auto = {r for r, meta in look.get("items", {}).items() if meta.get("basis") != "parts-file"}
+    lenses = {r for r, meta in look.get("items", {}).items() if meta["family"] == "led"}
     if detailed:
         if __package__:
             from .reflow import module_feet
@@ -226,7 +296,7 @@ def process(folder):
             from reflow import module_feet
         info = json.loads((folder / "films.json").read_bytes())
         printable = set(info["marks"]) | {r for r in info["refs"] if re.fullmatch(r"Y\d+", r.upper())}
-        detail["faces"] = top_faces(desc["parts"], npz, printable)
+        detail["faces"] = top_faces(desc["parts"], npz, printable | labels | lenses, auto)
         detail["module_bonds"] = list(
             module_feet(
                 desc["parts"],
@@ -236,6 +306,8 @@ def process(folder):
                 matte,
             )
         )
+    elif labels or lenses:
+        detail["faces"] = top_faces(desc["parts"], npz, labels | lenses, auto)
     joints = detail["joints"]
     (folder / "finish.json").write_text(json.dumps(dict(roles=coats, **detail)), "utf8")
     print("roles", len(coats), "approximate menisci", len(joints), flush=True)

@@ -13,12 +13,17 @@ from ..engine.tables import rows
 
 ALIASES = {
     "ref": "ref|designator|reference|references|refdes|位号|器件位号|元件位号|元件编号",
+    "lcsc": "lcsc|lcsc part|lcsc part number|lcsc part #|lcsc id|lcsc编号|立创编号|立创商城编号|立创料号|供应商编号|供应商料号|supplier part|supplier part number|supplier part #|jlcpcb part #",
+    "description": "description|lcsc part name|物料描述|描述|品名|商品名称",
+    "value": "value|val|参数|数值|值|阻值|电感量|标称值|comment",
+    "marking": "top marking|device marking|marking|top mark|顶标|器件顶标|本体丝印|芯片丝印",
+    "tolerance": "tolerance|精度|公差|误差",
     "mpn": "mpn|manufacturer part|manufacturer part number|manufacturer part #|制造商料号|原生制造商料号|制造商型号|厂家型号|型号|物料型号|料号|part number",
     "package": "package|footprint|封装|封装名称|供应商封装|封装名|封装型号",
     "fit": "fit|装配|装配状态|是否贴装|贴装|是否装配|是否焊接|populate|fitted|dnp",
     "side": "side|layer|层|层别|板面|所在层|贴装层|面",
-    "x_mm": "x|x_mm|mid x|center x|centre x|中心x|中心坐标x|x坐标|坐标x|参考点x|ref x|元件中心x",
-    "y_mm": "y|y_mm|mid y|center y|centre y|中心y|中心坐标y|y坐标|坐标y|参考点y|ref y|元件中心y",
+    "x_mm": "x|x_mm|posx|mid x|center x|centre x|中心x|中心坐标x|x坐标|坐标x|参考点x|ref x|元件中心x",
+    "y_mm": "y|y_mm|posy|mid y|center y|centre y|中心y|中心坐标y|y坐标|坐标y|参考点y|ref y|元件中心y",
     "deg": "deg|rotation|angle|rot|角度|旋转角度|旋转|旋转角|贴装角度",
 }
 UNITS = {
@@ -70,11 +75,42 @@ def sheet(p):
         try:
             s = raw.decode("gb18030")
         except UnicodeDecodeError:
-            raise ValueError(f"{p.name} 请另存为 UTF-8 CSV") from None
+            if raw.startswith(b"Altium Designer Pick and Place Locations"):
+                # Some exports mix Windows-1252 and UTF-8 in human-readable
+                # comments. Preserve bytes and use only the ASCII placement fields.
+                s = raw.decode("latin-1")
+            else:
+                raise ValueError(f"{p.name} 请另存为 UTF-8 CSV") from None
+    altium = s.startswith("Altium Designer Pick and Place Locations")
+    if altium:
+        rows_in = s.splitlines(keepends=True)
+        start = next(
+            (
+                i
+                for i, r in enumerate(rows_in[:32])
+                if re.match(r'^"?Designator"?[,;\t]', r.strip(), re.I)
+            ),
+            None,
+        )
+        if start is None:
+            raise ValueError(f"{p.name} 找不到 Altium 贴装表头 Designator")
+        s = "".join(rows_in[start:])
     line = s.partition("\n")[0]
     try:
         return list(csv.reader(io.StringIO(s), delimiter=max(",;\t", key=line.count), strict=True))
     except csv.Error as exc:
+        # Some Altium pick-and-place exports leave the inch sign unescaped in
+        # the trailing description. Keep strict parsing for the identity and
+        # placement columns. The last free-text column is never used.
+        if altium:
+            parsed = list(csv.reader(io.StringIO(s), delimiter=max(",;\t", key=line.count)))
+            if (
+                parsed
+                and norm(parsed[0][-1]) == "description"
+                and all(len(row) == len(parsed[0]) for row in parsed)
+                and all('"' not in cell for row in parsed for cell in row[:-1])
+            ):
+                return [row[:-1] for row in parsed]
         raise ValueError(f"{p.name} CSV 格式错误 {exc}") from exc
 
 
@@ -101,7 +137,7 @@ def identify(header, key):
         return candidates[0][1:]
 
 
-def read(p, kind):
+def read(p, kind, *, optional=False):
     table = sheet(p)
     if not table:
         raise ValueError(f"{p.name} 文件为空")
@@ -109,6 +145,9 @@ def read(p, kind):
     bom = kind == "BOM"
     fields = ["ref", "mpn", "package", "fit"] if bom else ["ref", "side", "x_mm", "y_mm", "deg"]
     mapping = {k: identify(cols, k) for k in fields}
+    # Some BOM templates store the C number in "LCSC Part Name".
+    # Treat it as an ID only for a syntactically valid part number.
+    alternate = next((i for i, h in enumerate(cols) if norm(h) == "lcscpartname"), None)
     to_pcb = next(
         (i for i, n in enumerate(cols) if norm(n) in ("topcb", "converttopcb", "转pcb", "转入pcb")),
         None,
@@ -126,7 +165,9 @@ def read(p, kind):
             "deg": "旋转角度",
         }[k]
         for k, v in mapping.items()
-        if not v and k != "fit"
+        if not v
+        and k != "fit"
+        and not (bom and k == "mpn" and (optional or identify(cols, "lcsc") or alternate is not None))
     ]
     if missing:
         raise ValueError(
@@ -141,6 +182,13 @@ def read(p, kind):
         notes.append("BOM 无装配列，表内位号均按实装核对；请显式标出 DNP。")
     if not bom and not mapping["x_mm"][1] and not mapping["y_mm"][1]:
         notes.append("CPL 无单位的数值按 mm 读取。")
+    if bom:
+        mapping.update(
+            {
+                key: identify(cols, key)
+                for key in ("lcsc", "value", "marking", "tolerance", "description")
+            }
+        )
     for no, line in enumerate(table[1:], 2):
         if not any(str(s).strip() for s in line):
             continue
@@ -152,6 +200,10 @@ def read(p, kind):
         if not rec["ref"] or any(not re.fullmatch(r"[\w.+/-]+", x) for x in refs):
             raise ValueError(f"{where} 请填写独立位号，BOM 合并位号用逗号分开")
         if bom:
+            if not rec["lcsc"] and alternate is not None and alternate < len(line):
+                code = str(line[alternate]).strip().upper()
+                if re.fullmatch(r"C[1-9][0-9]{2,8}", code):
+                    rec["lcsc"] = code
             fit = rec["fit"].upper()
             if (
                 to_pcb is not None
@@ -164,6 +216,11 @@ def read(p, kind):
                     fit = "DNP"
                 elif fit in ("NO", "N", "FALSE", "0", "否"):
                     fit = "装配"
+            # Hand-fitted modules and headers still require an explicit reference,
+            # footprint, position and a matching STEP body. Do not invent a part number.
+            if fit in ("HAND", "HAND-FITTED", "手焊", "手工装配"):
+                rec["hand_fitted"] = True
+                fit = "FIT"
             if fit in (
                 "DNP",
                 "DNI",
@@ -208,9 +265,19 @@ def read(p, kind):
                 raise ValueError(f"{where} 未知装配状态 {fit}，请使用 FIT、DNP 或 EXCLUDE")
         else:
             s = norm(rec["side"])
-            if s in ("bottom", "bottomlayer", "bot", "b", "底层", "所选面", "背面", "bottomside"):
+            if s in (
+                "bottom",
+                "bottomlayer",
+                "bot",
+                "back",
+                "b",
+                "底层",
+                "所选面",
+                "背面",
+                "bottomside",
+            ):
                 rec["side"] = "B"
-            elif s in ("top", "toplayer", "t", "顶层", "顶面", "正面", "topside"):
+            elif s in ("top", "toplayer", "front", "t", "顶层", "顶面", "正面", "topside"):
                 rec["side"] = "T"
             else:
                 raise ValueError(f"{where} 未知板面 {s}，请用 B 或 T")
@@ -332,8 +399,14 @@ def normalize(bom, cpl, parts, side="B"):
     if not bottom:
         raise ValueError("没有所选面实装器件，请检查层名和装配列")
     for k in sorted(bottom):
-        if not b[k]["mpn"]:
-            raise ValueError(f"BOM {k} 缺少制造商料号")
+        if b[k].get("hand_fitted") and not b[k]["package"]:
+            raise ValueError(f"BOM 手焊件 {k} 需要封装")
+        if (
+            not b[k].get("hand_fitted")
+            and not b[k]["mpn"]
+            and not re.fullmatch(r"C[1-9][0-9]{2,8}", b[k].get("lcsc", "").upper())
+        ):
+            raise ValueError(f"BOM {k} 缺少制造商料号或有效立创编号")
         if not b[k]["package"]:
             bn.append(f"BOM {k} 封装列为空，保留 STEP 外形，不替换封装材质。")
     for missing_mpn in sorted(set(sizes) - {b[ref]["mpn"] for ref in bottom}):
@@ -351,6 +424,7 @@ def normalize(bom, cpl, parts, side="B"):
         bom=b,
         cpl=c,
         bottom=sorted(bottom),
+        hand_fitted=sorted(k for k in bottom if b[k].get("hand_fitted")),
         marks=marks,
         print_style=styles,
         warm_contacts=contacts,
