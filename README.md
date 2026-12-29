@@ -5,7 +5,7 @@
 用嘉立创 EDA 专业版导出的装配 STEP，在本机生成 PCB 产品图和可编辑的 Blender 场景。如果还有同版 Gerber 和贴装资料，就能进一步还原走线、丝印和焊点。
 
 <p align="center">
-<a href="docs\images\showcase/knob.png"><img src="docs\images\showcase/knob.jpg" width="22%" alt="力反馈旋钮"></a> <a href="docs\images\showcase/assembly.png"><img src="docs\images\showcase/assembly.jpg" width="22%" alt="底部装配"></a> <a href="docs\images\showcase/bottom.png"><img src="docs\images\showcase/bottom.jpg" width="27%" alt="PCB 底面"></a> <a href="docs\images\showcase/top.png"><img src="docs\images\showcase/top.jpg" width="27%" alt="PCB 顶面"></a>
+<a href="docs/images/showcase/knob.png"><img src="docs/images/showcase/knob.jpg" width="22%" alt="力反馈旋钮"></a><a href="docs/images/showcase/assembly.png"><img src="docs/images/showcase/assembly.jpg" width="22%" alt="底部装配"></a><a href="docs/images/showcase/bottom.png"><img src="docs/images/showcase/bottom.jpg" width="27%" alt="PCB 底面"></a><a href="docs/images/showcase/top.png"><img src="docs/images/showcase/top.jpg" width="27%" alt="PCB 顶面"></a>
 </p>
 
 <p align="center"><sub>FOC_Pocket2 · 旋钮整机、底部装配、PCB 底面与顶面。点击查看原图。</sub></p>

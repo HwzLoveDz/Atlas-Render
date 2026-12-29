@@ -5,7 +5,7 @@
 Turn a STEP assembly exported from EasyEDA Pro into a PCB product shot and an editable Blender scene on your computer. Add matching Gerbers and placement data to show traces, silkscreen and solder joints.
 
 <p align="center">
-<a href="docs\images\showcase/knob.png"><img src="docs\images\showcase/knob.jpg" width="22%" alt="Haptic knob"></a> <a href="docs\images\showcase/assembly.png"><img src="docs\images\showcase/assembly.jpg" width="22%" alt="Underside assembly"></a> <a href="docs\images\showcase/bottom.png"><img src="docs\images\showcase/bottom.jpg" width="27%" alt="PCB bottom"></a> <a href="docs\images\showcase/top.png"><img src="docs\images\showcase/top.jpg" width="27%" alt="PCB top"></a>
+<a href="docs/images/showcase/knob.png"><img src="docs/images/showcase/knob.jpg" width="22%" alt="Haptic knob"></a><a href="docs/images/showcase/assembly.png"><img src="docs/images/showcase/assembly.jpg" width="22%" alt="Underside assembly"></a><a href="docs/images/showcase/bottom.png"><img src="docs/images/showcase/bottom.jpg" width="27%" alt="PCB bottom"></a><a href="docs/images/showcase/top.png"><img src="docs/images/showcase/top.jpg" width="27%" alt="PCB top"></a>
 </p>
 
 <p align="center"><sub>FOC_Pocket2 · Haptic knob, underside assembly, PCB bottom and top. Click any image for full resolution.</sub></p>
