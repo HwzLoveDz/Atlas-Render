@@ -4,7 +4,11 @@
 
 Turn a STEP assembly exported from EasyEDA Pro into a PCB product shot and an editable Blender scene on your computer. Add matching Gerbers and placement data to show traces, silkscreen and solder joints.
 
-![Top of FOC_Pocket2 with its breakaway tab](docs/images/pocket2/top.png)
+<p align="center">
+<a href="docs\images\showcase/knob.png"><img src="docs\images\showcase/knob.jpg" width="22%" alt="Haptic knob"></a> <a href="docs\images\showcase/assembly.png"><img src="docs\images\showcase/assembly.jpg" width="22%" alt="Underside assembly"></a> <a href="docs\images\showcase/bottom.png"><img src="docs\images\showcase/bottom.jpg" width="27%" alt="PCB bottom"></a> <a href="docs\images\showcase/top.png"><img src="docs\images\showcase/top.jpg" width="27%" alt="PCB top"></a>
+</p>
+
+<p align="center"><sub>FOC_Pocket2 · Haptic knob, underside assembly, PCB bottom and top. Click any image for full resolution.</sub></p>
 
 [One-minute walkthrough in Chinese, silent](docs/quickstart.mp4) · [Gerbers but no STEP?](docs/gerber.en.md) · [Offline setup](docs/TESTING.md)
 
@@ -50,7 +54,7 @@ $p = ".\samples\FOC_Pocket2"
 .\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --bom "$p\bom.csv" --cpl "$p\cpl.csv" --parts "$p\parts.json" --quality final
 ```
 
-To reproduce the top view at the beginning of this page, run the following command after installation.
+To see the [top of the bundled board](docs/images/pocket2/top.png) in Basic mode, run this command after installation.
 
 ```powershell
 .\atlas.cmd step samples/FOC_Pocket2/board.step --side top --azimuth -25 --elevation 55 --dnp-bom samples/FOC_Pocket2/bom.csv
