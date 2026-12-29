@@ -1,7 +1,6 @@
-"""One bottom view, always built from source geometry."""
+"""One selected view, always built from source geometry."""
 
 from pathlib import Path
-import re
 import sys
 import json
 import hashlib
@@ -44,8 +43,15 @@ s.unit_settings.scale_length = 0.001
 s.view_settings.view_transform = "AgX"
 s.view_settings.look = "AgX - Medium High Contrast"
 s.cycles.samples = 56
-s.cycles.seed = 17
-s.cycles.max_bounces = 5
+s.cycles.seed = 3511
+s.cycles.max_bounces = 8
+s.cycles.diffuse_bounces = 2
+s.cycles.glossy_bounces = 3
+s.cycles.transmission_bounces = 6
+s.cycles.sample_clamp_indirect = 3.5
+s.cycles.filter_width = 1.31
+s.cycles.adaptive_threshold = 0.0165
+s.cycles.adaptive_min_samples = 12
 s.cycles.use_denoising = True
 s.cycles.denoiser = "OPENIMAGEDENOISE"
 s.cycles.denoising_use_gpu = False
@@ -58,6 +64,7 @@ if prepared["quality"] == "proof":
     s.render.resolution_x = 1120
     s.render.resolution_y = 840
     s.cycles.samples = 8
+    s.cycles.adaptive_min_samples = 4
 s.cycles.device = "CPU"
 if prepared["device"] != "CPU":
     prefs = bpy.context.preferences.addons["cycles"].preferences
@@ -108,27 +115,14 @@ lo = np.min([p["lo"] for p in desc["parts"]], axis=0)
 hi = np.max([p["hi"] for p in desc["parts"]], axis=0)
 center = Vector((-(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0))
 span = max(hi[0] - lo[0], (hi[1] - lo[1]) * 4 / 3)
-scale = float(span / 35.4)
+# Calibrate to the full assembly, including the projecting connector,
+# rather than the smaller PCB outline. Keep the studio fixed across modes.
+scale = float((round(span, 3) or span) / 35.675)
+studio_offset = Vector((4.70, 0, 0))
 
 
-def rgb(s):
-    s = str(s).strip().lstrip("#")
-    if not re.fullmatch("[0-9a-fA-F]{6}", s):
-        raise ValueError(s)
-
-    def lin(c):
-        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-    return [lin(int(s[i : i + 2], 16) / 255) for i in (0, 2, 4)]
-
-
-def paint(key, c, metal, rough):
-    mat = basic(key, rgb(c))
-    bs = mat.node_tree.nodes["Principled BSDF"]
-    bs.inputs["Metallic"].default_value = float(metal)
-    bs.inputs["Roughness"].default_value = float(rough)
-    return mat
-
+sys.path.insert(0, str(base))
+import surface
 
 sys.path.insert(0, str(base.parent / "engine"))
 import shaders
@@ -137,18 +131,35 @@ import render
 render.bpy = bpy
 render.shaders = shaders
 render.Vector = Vector
-mat = shaders.materials(prepared.get("palette","green"), "enig")
-origin = list(center + Vector((5 * scale, 0, 0)))
+mat = shaders.materials(prepared.get("palette", "green"), "enig")
+origin = list(center + studio_offset * scale)
 z_min = -float(hi[2])
+# Use a higher grazing light to keep routed walls legible without making
+# the laminate outshine the solder. Job-based scenes keep their own rig.
+rake = ("Rake", (-5, -30, 13), (-5, 1, 0), 23, 4, 2370, (0.97, 0.985, 1.0))
+lights = [rake if row[0] == "Rake" else row for row in shaders.LIGHTS]
 render.studio(
-    s, dict(origin=origin, scale=scale, floor_z=z_min - 0.08), list(center), float(span), z_min
+    s,
+    dict(origin=origin, scale=scale, floor_z=z_min - 0.07),
+    list(center),
+    float(span),
+    z_min,
+    lights=lights,
 )
-s.view_settings.exposure = 0.28
-bw = 0.019 if fine else 0.013
+s.view_settings.exposure = -0.175
 details = get("finish.json")
-marks = info["marks"].copy() if fine else {}
+families = {}
+for part in desc["parts"]:
+    families.setdefault(part["names"][1].split("~")[0], []).append(details["roles"][part["key"]])
 if fine:
     refs = info["refs"]
+    surface.matte_housing(mat["lcp"])
+    plated = {
+        ref for ref, item in refs.items() if item["mpn"].upper().replace("-", "") == "5040500491"
+    }
+    if plated:
+        surface.plated_polyamide(mat, shaders)
+        report["connector_finishes"] = {}
     assert set(info["bounds"]) == set(refs) and not set(info["dnp"]).intersection(refs)
     report.update(
         cpl_count=len(refs),
@@ -156,6 +167,16 @@ if fine:
         origin_offsets_mm={k: v["offset"] for k, v in refs.items() if v["offset"] > 0.06},
     )
 h = hashlib.sha256()
+profiles = surface.edge_profiles(desc["parts"], details["roles"], data, refs) if fine else {}
+refined = info["reflow"].get("profiles", {}) if fine else {}
+report["rolled_chips"] = sorted(profiles.keys() - refined.keys())
+substitute_board = fine and "substrate" in info
+if refined or substitute_board:
+    archive = bpy.data.collections.new("01 | Original STEP parts")
+    archive.hide_viewport = archive.hide_render = True
+    finish = bpy.data.collections.new("02 | Package finish")
+    for collection in [archive, finish]:
+        s.collection.children.link(collection)
 for p in desc["parts"]:
     ref = p["names"][1].split("~")[0]
     k = p["key"]
@@ -167,21 +188,11 @@ for p in desc["parts"]:
     h.update(name.encode())
     h.update(v.tobytes())
     h.update(f.tobytes())
-    role = details["roles"][k]
-    if fine and ref in refs:
-        pack = refs[ref]["package"]
-        if "QFN" in pack and role == "leadplate":
-            role = "stamped"
-        if "USIP" in pack and col == "868686":
-            role = "magcore"
-        if role.startswith("ceramic"):
-            role = {
-                "0402": "ceramic1",
-                "0603": "ceramic3",
-                "0805": "ceramic3",
-                "1206": "ceramic2",
-                "1210": "ceramic4",
-            }.get(pack, role)
+    role = surface.package_role(
+        ref, details["roles"][k], col, refs.get(ref, {}) if fine else {}, families[ref]
+    )
+    if not fine and details["roles"][k].endswith("_print"):
+        role = "step_print"
     verts, ix = np.unique(v.round(6), axis=0, return_inverse=True)
     ob = mesh(name, verts.tolist(), ix.reshape(-1)[f].tolist(), mat.get(role) or basic(name, c))
     ob["role"] = role
@@ -197,17 +208,89 @@ for p in desc["parts"]:
                 area += face.area
         report["mask_plane_mm2"] = report.get("mask_plane_mm2", 0.0) + area
         ob.data.update()
+        if fine and not substitute_board and area > 0:
+            ob.shape_key_add(name="STEP original")
+            key = ob.shape_key_add(name="Mask surface")
+            for pt in key.data:
+                if abs(pt.co.z) < 1e-5:
+                    pt.co.z -= 0.008
+            key.value = 1.0
+    if (substitute_board and ref == "Board") or (
+        fine and ref in refined and role not in refined[ref].get("retain", [])
+    ):
+        # Archive unmodified source, preserving both the audit trail and the
+        # ability to swap the two collections in the Outliner.
+        ob["native_backup"] = True
+        if ref in refs:
+            ob["mpn"] = refs[ref]["mpn"]
+        archive.objects.link(ob)
+        s.collection.objects.unlink(ob)
+        continue
     if fine and ref in refs:
         ob["mpn"] = refs[ref]["mpn"]
-    if bw > 0 and ref != "Board":
-        ob.data.shade_smooth()
-        ob.data.set_sharp_from_angle(angle=0.75)
-        mod = ob.modifiers.new("Edge highlights", "BEVEL")
-        mod.width = bw
-        mod.segments = 3
-        mod.limit_method = "ANGLE"
-        mod.angle_limit = 0.78
-        mod.harden_normals = True
+        ob.location.z = details["lifts"].get(ref, 0.0)
+        if ref in profiles and role == "resblack" and "alumina" not in families[ref]:
+            # Fine: add the visible substrate without inventing a separate body.
+            if details["roles"][k] == "passive_print":
+                ob.data.materials[0] = mat["alumina"]
+            else:
+                ob.data.materials[0] = surface.resistor_body(mat)
+        if ref in plated and role == "lcp":
+            ob.data.materials[0] = mat["polyamide"]
+        elif role == "interposer":
+            ob.data.materials.append(mat["microgreen"])
+            for face in ob.data.polygons:
+                if face.normal.z > 0.96:
+                    face.material_index = 1
+        elif role == "stamped" and ref.upper().startswith(("J", "CN")):
+            # Retainers and formed contact feet can share a STEP colour.
+            tinted = surface.contact_finish(
+                ob,
+                verts,
+                ref in info.get("warm_contacts", []) or ref in plated,
+                mat,
+                plated=ref in plated,
+            )
+            if "finish_profile" in ob:
+                report["connector_finishes"][ref] = ob["finish_profile"]
+            if tinted:
+                report.setdefault("warm_contacts", []).append(ref)
+    if ref in profiles and surface.roll_passive(ob, verts, profiles[ref]):
+        report.setdefault("rounded_groups", []).append(k)
+    elif ref != "Board":
+        surface.soften(
+            ob, role, np.ptp(v, axis=0), fine, refs[ref]["package"] if fine and ref in refs else ""
+        )
+if fine:
+    if substitute_board:
+        surface.substrate(info["substrate"], films, mesh, mat, finish)
+        surface.barrels(
+            info["drill_walls"], info["substrate"]["thickness_mm"], mat, mesh, through_vias=True
+        )
+        report["substrate"] = info["substrate"]
+    report["module_bonds"] = {}
+    live = set()
+    for name, role, v, f, smooth, bevel, threshold in details.get("bodies", []):
+        ref, label = name.split(".", 1)
+        if ref not in refined:
+            raise ValueError("Unmatched package " + ref)
+        live.add(ref)
+        name = ref + " metal lid" if label == "cap" and role == "brushed" else ref + ": " + label
+        if label == "index" and role == "dot":
+            name = ref + " index"
+        piece = mesh(name, v, f, mat[role])
+        piece["role"] = role
+        piece["mpn"] = refs[ref]["mpn"]
+        piece["package_ref"] = ref
+        finish.objects.link(piece)
+        s.collection.objects.unlink(piece)
+        surface.edges(piece, smooth, bevel, threshold, role)
+        if role == "modulejoint":
+            piece["on_carrier"] = ref
+            report["module_bonds"][ref] = report["module_bonds"].get(ref, 0) + 1
+    if live != set(refined):
+        raise ValueError("Incomplete package finish")
+    report["refined_packages"] = sorted(live)
 if report.get("mask_plane_mm2", 0) <= 0:
     raise ValueError("未找到所选板面，请检查 STEP 导出原点")
 report["raw"] = h.hexdigest()
@@ -220,84 +303,44 @@ for k, role in (
     v, f = films[k + "v"], films[k + "f"]
     hf.update(v.tobytes())
     hf.update(f.tobytes())
-    mesh("CAM " + k, v.tolist(), f.tolist(), mat.get(role) or basic(k, [0.4] * 3))
+    ob = mesh("CAM " + k, v.tolist(), f.tolist(), mat[role])
+    if fine and len(f):
+        surface.film(ob, k)
 report["artwork"] = hf.hexdigest()
-if details:
-    count = 0
-    for ref, v, f in details["joints"]:
-        verts = np.asarray(v)
-        cx, cy = verts[:20, :2].mean(axis=0) * np.array([-1, 1])
-        pad = next(
-            (
-                p
-                for p in info["pads"]
-                if p[0] - 0.03 <= cx <= p[2] + 0.03 and p[1] - 0.03 <= cy <= p[3] + 0.03
-            ),
-            None,
-        )
-        if pad is None and not basic_only:
+count = 0
+for ref, v, f in details["joints"]:
+    if not basic_only and not fine:
+        cx, cy = np.asarray(v[:20])[:, :2].mean(axis=0) * np.array([-1, 1])
+        if not any(
+            p[0] - 0.03 <= cx <= p[2] + 0.03 and p[1] - 0.03 <= cy <= p[3] + 0.03
+            for p in info["pads"]
+        ):
             continue
-        if fine:
-            if ref not in refs:
-                continue
-            for row in range(6):
-                ring = verts[row * 20 : row * 20 + 20]
-                target = np.array([-(pad[0] + pad[2]) / 2, (pad[1] + pad[3]) / 2])
-                delta = np.clip(target - verts[:20, :2].mean(axis=0), -0.11, 0.11)
-                ring[:, :2] += delta * (1 - row / 5)
-                ring[:, 2] = 0.011 + ring[:, 2] * 1.35
-        joint = mesh(ref + " visual solder", verts.tolist(), f, mat["solder"])
-        joint.data.shade_smooth()
-        count += 1
-    report["illustrative_joints"] = count
-    # Small relief for tented vias only where drill data explicitly identifies vias.
-    vv = []
-    ff = []
-    for x, y, d in info["via"]:
-        start = len(vv)
-        vv.append((-x, y, 0.006))
-        for j in range(20):
-            a = j * np.pi / 10
-            vv.append((-x + 0.54 * d * np.cos(a), y + 0.54 * d * np.sin(a), 0.011))
-            ff.append((start, start + j + 1, start + (j + 1) % 20 + 1))
-    if vv:
-        mesh("Tented via relief", vv, ff, mat["resinpit"])
-if marks:
-    import math
-
-    ink = paint("Device ink", "b6b1a5", 0.11, 0.57)
-    for ref, txt in marks.items():
-        if ref not in refs:
-            continue
-        spec = refs[ref]
-        x, y = spec["xy"]
-        lo, hi = info["bounds"][ref]
-        # Some STEP bodies have raised generic package legends. A thin opaque print bed
-        # on the existing moulding hides those letters without moving pins or editing CAD.
-        if "SOT-323" in spec["package"]:
-            z = -lo[2] + 0.002
-            v = [
-                (-x + dx, y + dy, z)
-                for dx, dy in [(-0.51, -0.85), (0.51, -0.85), (0.51, 0.85), (-0.51, 0.85)]
-            ]
-            mesh(
-                ref + " overprint",
-                v,
-                [(0, 1, 2, 3)],
-                mat.get("epoxy") or mat.get("chip") or paint("Package print", "1b1c1e", 0, 0.55),
-            )
-            report.setdefault("covered_generic_legend", []).append(ref)
-        curve = bpy.data.curves.new(ref + " mark", "FONT")
-        curve.body = txt
-        curve.align_x = "CENTER"
-        curve.align_y = "CENTER"
-        ob = bpy.data.objects.new(ref + " manufacturer code (illustrative)", curve)
-        s.collection.objects.link(ob)
-        ob.location = (-x, y, -lo[2] + 0.004)
-        ob.rotation_euler[2] = 0 if "QFN" in spec["package"] else -math.radians(spec["deg"] + 90)
-        curve.size = min(0.5, (hi[0] - lo[0]) * 0.23)
-        curve.materials.append(ink)
-        report["marks"][ref] = txt
+    joint = mesh(ref + " visual solder", v, f, mat["solder"])
+    joint.data.shade_smooth()
+    if fine:
+        joint.data.set_sharp_from_angle(angle=np.deg2rad(72 if ref in profiles else 54))
+    joint["designator"] = ref
+    count += 1
+report["illustrative_joints"] = count
+if not basic_only:
+    surface.dimples(info["via_mask"], films, mat, mesh)
+    report["via_mask"] = info["via_mask"]
+if fine:
+    thickness = max(p["hi"][2] for p in desc["parts"] if p["names"][1].startswith("Board~"))
+    surface.barrels(info["barrels"], thickness, mat, mesh)
+    report["plated_walls"] = len(info["barrels"])
+    report["tented_vias"] = info["via_mask"]["covered"]
+    report["standoff_mm"] = details["lifts"]
+    report["reflow"] = info["reflow"]
+    if count != info["reflow"]["joint_count"]:
+        raise ValueError("Rendered joint count does not match the preparation record")
+    for ref, v, f in details.get("module_bonds", []):
+        bond = mesh(ref + " interposer bond", v, f, mat["modulejoint"])
+        bond.data.shade_smooth()
+        bond["on_carrier"] = ref
+        report["module_bonds"][ref] = 1 + report["module_bonds"].get(ref, 0)
+    surface.finish_tops(details, info, mat, mesh, report)
 cam = bpy.data.cameras.new("82mm")
 cam.lens = 82
 cam.sensor_width = 36
@@ -313,12 +356,13 @@ o.matrix_world = Matrix(
         (0, 0, 0, 1),
     )
 )
-o.location = center + scale * (o.location + Vector((5, 0, 0)))
+o.location = center + scale * (o.location + studio_offset)
 if prepared.get("azimuth") is not None or prepared.get("elevation") is not None:
     import math
+
     az = math.radians(prepared["azimuth"] or 0)
     el = math.radians(prepared["elevation"] or 60)
-    normal = Vector((math.sin(az)*math.cos(el), -math.cos(az)*math.cos(el), math.sin(el)))
+    normal = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
     right = Vector((math.cos(az), math.sin(az), 0))
     up = normal.cross(right)
     rot = Matrix((right, up, normal)).transposed().to_4x4()
@@ -326,15 +370,17 @@ if prepared.get("azimuth") is not None or prepared.get("elevation") is not None:
     dist = 0
     for part in desc["parts"]:
         import itertools
-        for x,y,z in itertools.product(*zip(part["lo"], part["hi"])):
-            pt = Vector((-x,y,-z)) - center
-            radius = max(abs(pt.dot(right)), abs(pt.dot(up))*4/3)
+
+        for x, y, z in itertools.product(*zip(part["lo"], part["hi"])):
+            pt = Vector((-x, y, -z)) - center
+            radius = max(abs(pt.dot(right)), abs(pt.dot(up)) * 4 / 3)
             dist = max(dist, pt.dot(normal) + radius * cam.lens / 18 * 1.09)
     rot.translation = center + normal * dist
     o.matrix_world = rot
     cam.clip_end = max(1000, dist * 3)
 cam.dof.use_dof = True
-cam.dof.focus_distance = (center + Vector((0, -0.21, 0.68)) - o.location).length
+focus = center + Vector((-0.30 * scale, -0.21 * scale, 0.68))
+cam.dof.focus_distance = (focus - o.location).length
 cam.dof.aperture_fstop = 0.104
 cam.dof.aperture_blades = 9
 bpy.context.view_layer.update()

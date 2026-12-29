@@ -81,33 +81,67 @@ def install_env(group, locks, wheels):
     pip(py, "check")
 
 
+def package_files():
+    # Keep the fingerprint and the staged wheel on exactly the same allowlist.
+    package = HERE / "atlas_render"
+    files = list(package.glob("*.py")) + list((package / "engine").glob("*.py"))
+    files.extend((package / "step_studio").glob("*.py"))
+    files.append(package / "gallery.html")
+    files.extend(
+        package / "examples" / "arc36" / name
+        for name in (
+            "top.json",
+            "bottom.json",
+            "bare.json",
+            "placement.csv",
+            "arc36.zip",
+            "socket.npz",
+        )
+    )
+    return sorted([*files, HERE / "LICENSE", HERE / "pyproject.toml"])
+
+
+def source_signature():
+    signature = hashlib.sha256()
+    for path in package_files():
+        if path.resolve() != path:
+            raise ValueError("Package files must not be symbolic links")
+        signature.update(path.relative_to(HERE).as_posix().encode("utf8") + b"\\0")
+        signature.update(bytes.fromhex(digest(path)))
+    return signature.hexdigest()
+
+
+def lock_digests(step):
+    groups = ["geo", "studio"] + (["step"] if step else [])
+    return {group: digest(HERE / "requirements" / f"{group}.txt") for group in groups}
+
+
+def current(*, require_step=False):
+    """A checkout can change between two builds carrying the same version."""
+    try:
+        rec = json.loads((BASE / "ready.json").read_bytes())
+        return (
+            isinstance(rec, dict)
+            and isinstance(rec.get("step"), bool)
+            and (not require_step or rec["step"])
+            and rec.get("locks") == lock_digests(rec["step"])
+            and rec.get("source") == source_signature()
+            and all(python(name).is_file() for name in ("geo", "studio"))
+        )
+    except (OSError, ValueError):
+        return False
+
+
 def install_project():
     # Build only the files that belong in the Python package. Never copy local outputs or secrets.
     with tempfile.TemporaryDirectory(dir=BASE, prefix="build-") as tmp:
         stage = Path(tmp)
-        package = HERE / "atlas_render"
-        files = list(package.glob("*.py")) + list((package / "engine").glob("*.py"))
-        files.extend((package / "step_studio").glob("*.py"))
-        files.append(package / "gallery.html")
-        files.extend(
-            package / "examples" / "arc36" / name
-            for name in (
-                "top.json",
-                "bottom.json",
-                "bare.json",
-                "placement.csv",
-                "arc36.zip",
-                "socket.npz",
-            )
-        )
-        for path in files:
+        for path in package_files():
             if path.resolve() != path:
                 raise ValueError("Package files must not be symbolic links")
             dest = stage / path.relative_to(HERE)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, dest)
-        shutil.copyfile(HERE / "LICENSE", stage / "LICENSE")
-        shutil.copyfile(HERE / "pyproject.toml", stage / "pyproject.toml")
         pip(
             python("geo"),
             "install",
@@ -128,7 +162,14 @@ def main():
     p.add_argument(
         "--wheelhouse", type=Path, help="Offline wheel folder, flat or with geo/studio/step folders"
     )
+    p.add_argument("--check-ready", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
+    if args.check_ready:
+        if not current(require_step=args.step):
+            sys.exit(
+                "Atlas files changed or setup incomplete. Run Install.cmd --step before rendering."
+            )
+        return
     if (
         sys.version_info[:2] != (3, 11)
         or platform.system() != "Windows"
@@ -141,6 +182,7 @@ def main():
         p.error("Use a normal local .atlas directory.")
     BASE.mkdir(exist_ok=True)
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    source = source_signature()
     ready = BASE / "ready.json"
     if ready.is_file():
         ready.unlink()
@@ -153,13 +195,16 @@ def main():
     install_project()
     print("[4/4] 环境自检", flush=True)
     invoke(python("geo"), "-m", "atlas_render", "doctor", *(["--step"] if args.step else []))
+    if source_signature() != source:
+        raise ValueError("Project changed during installation. Run Install.cmd again.")
     ready.write_text(
         json.dumps(
             {
                 "python": platform.python_version(),
                 "version": (HERE / "atlas_render/engine/_version.py").read_text().split(chr(34))[1],
                 "step": args.step,
-                "locks": {f: digest(HERE / "requirements" / f"{f}.txt") for f in locks + ["studio"]},
+                "source": source,
+                "locks": lock_digests(args.step),
             },
             indent=2,
         ),

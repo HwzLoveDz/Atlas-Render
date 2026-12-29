@@ -30,21 +30,21 @@ def sub(name, mat, pts, faces, smooth=False, bevel=0, threshold=45):
     G.append([p, name, mat, smooth, bevel, threshold])
 
 
-def tri(name, mat, t, smooth=False, bev=0, th=45):
+def tri(name, mat, t, smooth=False, bev=0, th=45, *, emit=sub):
     t = np.asarray(t).reshape(-1, 3, 3)
     if not len(t):
         return
     pt, ix = np.unique(t.reshape(-1, 3).round(6), axis=0, return_inverse=True)
     ix = ix.reshape(-1, 3)
     ix = ix[(ix[:, 0] != ix[:, 1]) & (ix[:, 1] != ix[:, 2]) & (ix[:, 2] != ix[:, 0])]
-    sub(name, mat, pt, ix, smooth, bev, th)
+    emit(name, mat, pt, ix, smooth, bev, th)
 
 
 def parts(g):
     return [j for j in sh.get_parts(g) if j.area > 1e-8 and hasattr(j, "exterior")]
 
 
-def prism(name, mat, g, z1, z2=None, bevel=0, smooth=False, eps=0.001):
+def prism(name, mat, g, z1, z2=None, bevel=0, smooth=False, eps=0.001, *, emit=sub):
     if z2 is None:
         z2 = z1
     g = sh.orient_polygons(sh.make_valid(sh.set_precision(g, 0.00005)).simplify(eps))
@@ -63,7 +63,7 @@ def prism(name, mat, g, z1, z2=None, bevel=0, smooth=False, eps=0.001):
     top[:, :, :2] = xy
     top[:, :, 2] = z2
     if z1 == z2:
-        return tri(name, mat, top)
+        return tri(name, mat, top, emit=emit)
     bot = top[:, ::-1].copy()
     bot[:, :, 2] = z1
     q, idx = sh.get_coordinates(sh.get_rings(sh.get_parts(g)), return_index=True)
@@ -72,7 +72,15 @@ def prism(name, mat, g, z1, z2=None, bevel=0, smooth=False, eps=0.001):
     s[:, :, :2] = q[np.stack([i, i + 1, i + 1, i], 1)]
     s[:, :2, 2] = z1
     s[:, 2:, 2] = z2
-    tri(name, mat, np.vstack([top, bot, s[:, [0, 1, 2]], s[:, [2, 3, 0]]]), smooth, bevel, 48)
+    tri(
+        name,
+        mat,
+        np.vstack([top, bot, s[:, [0, 1, 2]], s[:, [2, 3, 0]]]),
+        smooth,
+        bevel,
+        48,
+        emit=emit,
+    )
 
 
 def rot(a):
@@ -98,7 +106,7 @@ def rounded(w, h, r, n=7):
     )
 
 
-def skin(name, mat, vs, closed=True, smooth=True, bevel=0, th=52):
+def skin(name, mat, vs, closed=True, smooth=True, bevel=0, th=52, *, emit=sub):
     k, l, _ = vs.shape
     i = np.arange(l * (k - 1))
     j = (i + 1) % l + i // l * l
@@ -116,20 +124,20 @@ def skin(name, mat, vs, closed=True, smooth=True, bevel=0, th=52):
                 np.c_[t + (k - 1) * l, u + (k - 1) * l, 0 * t + k * l + 1],
             ]
         )
-    sub(name, mat, v, ff, smooth, bevel, th)
+    emit(name, mat, v, ff, smooth, bevel, th)
 
 
-def rrstack(name, mat, x, y, a, levels, bev=0, n=8, smooth=True, th=52):
+def rrstack(name, mat, x, y, a, levels, bev=0, n=8, smooth=True, th=52, *, emit=sub):
     vs = []
     for z, w, h, r, *p in levels:
         u, v = p if p else (0.0, 0.0)
         q = rounded(w, h, r, n) + [u, v]
         vs.append(np.c_[q, np.full(len(q), z)])
-    skin(name, mat, place(vs, x, y, a), True, smooth, bev, th)
+    skin(name, mat, place(vs, x, y, a), True, smooth, bev, th, emit=emit)
 
 
-def block(name, mat, x, y, a, z, w, h, t, r=0.04, b=0.02):
-    rrstack(name, mat, x, y, a, [(z, w, h, r), (z + t, w, h, r)], b, 7, True, 43)
+def block(name, mat, x, y, a, z, w, h, t, r=0.04, b=0.02, *, emit=sub):
+    rrstack(name, mat, x, y, a, [(z, w, h, r), (z + t, w, h, r)], b, 7, True, 43, emit=emit)
 
 
 def dome(name, mat, x, y, z, r, h):
@@ -151,7 +159,7 @@ def apply2(u, v, x, y, a):
     return (np.asarray([u, v, 0]) @ rot(a))[:2] + [x, y]
 
 
-def passive(key, x, y, a, cap, dims, lands, tone=2):
+def passive(key, x, y, a, cap, dims, lands, tone=2, *, emit=sub):
     """Each land is in the local, face-up component frame, negative X then positive X."""
     L, W, H, T = dims
     if min(dims) <= 0 or 2 * T >= L or W < 0.1 or H < 0.1:
@@ -162,7 +170,20 @@ def passive(key, x, y, a, cap, dims, lands, tone=2):
     w = W - 0.056 * W
     h = H - 0.049 * H
     if cap:
-        block(key + ".dielectric", body, x, y, a, stand + 0.024 * H, L - 0.85 * T, w, h, r, 0.83 * r)
+        block(
+            key + ".dielectric",
+            body,
+            x,
+            y,
+            a,
+            stand + 0.024 * H,
+            L - 0.85 * T,
+            w,
+            h,
+            r,
+            0.83 * r,
+            emit=emit,
+        )
     else:
         block(
             key + ".base",
@@ -176,6 +197,7 @@ def passive(key, x, y, a, cap, dims, lands, tone=2):
             H * 0.743,
             0.024,
             0.017,
+            emit=emit,
         )
         block(
             key + ".overcoat",
@@ -189,6 +211,7 @@ def passive(key, x, y, a, cap, dims, lands, tone=2):
             0.271 * H,
             0.033,
             0.026,
+            emit=emit,
         )
     for s in [-1, 1]:
         foot = lands[int(s > 0)]
@@ -222,7 +245,7 @@ def passive(key, x, y, a, cap, dims, lands, tone=2):
             row = rounded(W - 2 * ds, H - 2 * ds, max(r - 0.7 * ds, 0.008), n)
             sec.append(np.c_[np.full(len(row), L / 2 - u * (1 - np.sin(q))), row])
         vv = np.array(sec) * [s, s, 1] + [0, 0, stand + H / 2]
-        skin(key + ".NiSn", "nickel", place(vv, x, y, a), True, True, 0, 55)
+        skin(key + ".NiSn", "nickel", place(vv, x, y, a), True, True, 0, 55, emit=emit)
         xl, yl, xh, yh = foot.bounds
         inner, outer = sorted([abs(xl), abs(xh)])
         inner = inner + 0.008
@@ -281,10 +304,10 @@ def passive(key, x, y, a, cap, dims, lands, tone=2):
             zw = j / (len(levels) - 1)
             curve = (0.042 - 0.091 * (sidefrac**2)) * np.sin(pi * zw) * min(0.85, W) * front
             vv.append(np.c_[p0[:, 0] + ox + s * curve, p0[:, 1], elevation])
-        skin(key + ".fillet", "solder", place(vv, x, y, a), True, True, 0, 72)
+        skin(key + ".fillet", "solder", place(vv, x, y, a), True, True, 0, 72, emit=emit)
 
 
-def solder_conn(name, g, x, y, a, toe, footw, footd, pc, height, side=0.9):
+def solder_conn(name, g, x, y, a, toe, footw, footd, pc, height, side=0.9, *, emit=sub):
     # Rectangular pin and flange fillet. All contours are constrained by aperture position.
     l, b, r, t = g.bounds
     cx = (l + r) / 2
@@ -310,4 +333,4 @@ def solder_conn(name, g, x, y, a, toe, footw, footd, pc, height, side=0.9):
                 cy * (1 - f) + endy * f,
             )
         )
-    rrstack(name + ".wet", "solder", x, y, a, levels, 0, 6, True, 54)
+    rrstack(name + ".wet", "solder", x, y, a, levels, 0, 6, True, 54, emit=emit)

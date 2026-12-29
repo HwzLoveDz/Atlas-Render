@@ -44,7 +44,8 @@ class SourceModes(unittest.TestCase):
 
     def test_plated_slot_accounting(self):
         from atlas_render.step_studio.layers import coverage, drill
-        import io, zipfile
+        import io
+        import zipfile
         from shapely import box
         buf=io.BytesIO()
         with zipfile.ZipFile(buf,"w") as z:

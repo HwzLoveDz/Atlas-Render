@@ -4,7 +4,7 @@
 
 ## Environment
 
-Atlas Render 0.2.0 已在 Windows x64 和 64 位 CPython 3.11 上验证。安装使用当前项目下的两个虚拟环境，渲染器用独立进程运行。打开 PowerShell，在项目根目录执行命令。两套环境的 NumPy 版本不同，请勿合并 requirements。升级源代码后重新运行 Install.cmd 以重建 CLI 包。安装阶段需要足够的临时和缓存空间，建议至少预留 3 GiB，另计场景和渲染图。
+Atlas Render 在 Windows x64 和 64 位 CPython 3.11 上使用两个独立的虚拟环境。打开 PowerShell，在项目根目录执行命令。两套环境的 NumPy 版本不同，请勿合并 requirements。升级源代码后重新运行 Install.cmd 以重建 CLI 包。安装阶段需要足够的临时和缓存空间，建议至少预留 3 GiB，另计场景和渲染图。
 
 Use 64-bit CPython 3.11 on Windows x64. The CLI installs a wheel into the geometry environment. Rerun the installer after a source update. Keep the Blender interpreter separate. Allow at least 3 GiB of free space for installation, caches and temporary files, plus output storage.
 
@@ -63,6 +63,7 @@ Run tests with the installed geometry interpreter and isolated mode. The geometr
 
 | 现象 / Symptom | 处理 / Action |
 |---|---|
+| `Atlas files changed` | 执行 `Install.cmd --step`。启动器会核对源文件和依赖清单，即使版本号未变也会识别更新。Reinstall after a change to the source files or dependency locks. |
 | 安装失败 | 核对 Python 位数和版本、安装路径、磁盘空间以及对应 wheel 哈希。Check the interpreter, path length, storage and wheel hashes. |
 | 未匹配开窗 | 确认当前板面、是否漏位号、拼板或钢网分窗。Check side, datum, split pads, DNP and tinned sites. |
 | 找不到显卡 | 选择 CPU。Automatic fallback only applies to AUTO. |
@@ -73,8 +74,30 @@ Run tests with the installed geometry interpreter and isolated mode. The geometr
 
 ## 原生装配回归
 
-按首页 PowerShell 示例中前三条底面 STEP 命令依次追加 `--out renders/basic`、`--out renders/enhanced`、`--out renders/fine`，保留样板的 BOM 参数。然后执行下列命令，逐个重新打开场景，检查 R7、板面和孔壁材质、相机、输入文件哈希及分享包。仅用于随附的原生样板。
+按首页 PowerShell 示例中前三条底面 STEP 命令依次追加 `--out renders/basic`、`--out renders/enhanced`、`--out renders/fine`，保留样板的 BOM 参数。然后执行下列命令，重开三个场景。脚本检查相机、板面、孔壁、输入哈希与分享包，并从增强和精细场景向 R7 的两处焊盘投射射线，确认只有露铜面，R24 仍有焊料。精细场景还会逐一检查 143 个板上焊点是否接触所属器件的金属面（网格检查容差 0.00025 mm），并核对晶振盖、标字方向、保留的原始网格、立体方向凹点、端子分色与 170 个过孔的阻焊覆盖。数值仅适用于随附样板。
 
 ```powershell
 .\.atlas\studio\Scripts\python.exe -I -B tests/verify_native.py renders/basic renders/enhanced renders/fine
 ```
+
+如需单独验证不带外观 JSON 的使用方式，用四份工程文件再渲染一次，把输出目录作为第四个参数。脚本会重开这份工程，检查同一批 143 个焊点、过孔开窗和 44 个自动细化的器件，同时确认没有额外添加顶标或 U3 的定位点。前三份文件仍按各自的模式检查。
+
+```powershell
+$p = ".\samples\FOC_Pocket2"
+.\atlas.cmd step "$p\board.step" --gerber "$p\fab.zip" --bom "$p\bom.csv" --cpl "$p\cpl.csv" --quality final --out renders/auto
+.\.atlas\studio\Scripts\python.exe -I -B tests/verify_native.py renders/basic renders/enhanced renders/fine renders/auto
+```
+
+An optional fourth directory exercises the four-file Fine workflow. The test verifies the 44 automatic body profiles, joint contact and mask coverage without adding custom text or a mould index from the sample preset.
+
+## 底面外观回归 / Visual regression
+
+用随附样板、默认机位和 `--parts` 跑完 `--quality final` 后，再单独执行下列检查。
+
+```powershell
+.\.atlas\geo\Scripts\python.exe -I -B tests/verify_appearance.py renders/fine
+```
+
+脚本先校验成图与记录、四份工程文件的哈希，再按原始像素坐标比较 2880 × 2160 成图与展示图。它输出整图、中央器件区、连接器、过孔等区域的 RGB 平均绝对误差（0 到 255）。超过任一区域的限值时，请按原尺寸复核该处。限值用于这块样板的外观回归，不能当作还原度百分比。展示图使用较早的装配，缺少 R24。原生装配测试仍要求 R24 实装。
+
+The check compares the default Fine final shot with the gallery reference in thirteen fixed regions, including the full frame. It reports mean absolute error per RGB channel on an 8-bit scale. Inspect any flagged region at native size. The thresholds apply only to this fixture. Test the saved assembly separately with `verify_native.py`.

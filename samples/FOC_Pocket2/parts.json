@@ -1,1 +1,19 @@
-{"marks":{"U3":"CLG6","Q1":"24","D2":"74"}}
+{
+  "marks": {
+    "U3": "CLG6\n6A17",
+    "Q1": "24",
+    "D2": "74",
+    "Y2": "32"
+  },
+  "warm_contacts": ["J6"],
+  "style": {
+    "U3": {"angle": 0, "size": 0.598, "aspect": 0.925, "index": "NW", "bar": true},
+    "Q1": {"angle": 0, "size": 0.419, "aspect": 0.84},
+    "D2": {"angle": 90, "size": 0.535, "aspect": 0.84, "index": "SW"},
+    "Y2": {"angle": -45, "size": 0.298, "aspect": 0.91}
+  },
+  "ceramic_tones": {
+    "C5": 4, "C7": 3, "C13": 3, "C14": 4, "C19": 3, "C22": 3, "C25": 3,
+    "C26": 4, "C28": 3, "C29": 4, "C31": 3, "C35": 4, "C38": 4
+  }
+}

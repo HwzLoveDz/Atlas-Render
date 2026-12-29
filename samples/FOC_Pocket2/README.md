@@ -9,7 +9,7 @@ The STEP includes components on both faces. Use Basic to view either side. The s
 | board.step | 原生 STEP，保持完整装配。含顶面 J5 和底面 J6，底面 R7 在源中有实体。以 BOM 选择装配，源文件不改写。 |
 | fab.zip | 从同版制板包提取 GKO、GBL、GBS、GBP、GBO 及三份 DRL，保留原层文件。无内层、顶层或主工程，禁止用于投板。 |
 | bom.csv、cpl.csv | 按位号匹配网表与制板包中的元件表，仅含底面。51 行含 R7 空贴。坐标从 mil 转为毫米，保持原板顶视，渲染时翻面一次。 |
-| parts.json | 三个示意短码，用于预览。实物批次可能不同。 |
+| parts.json | 可选的 U3、Q1、D2、Y2 示意顶标、J6 触点色和电容色号。省略这个文件也能生成细化的端头、板边和焊锡。 |
 
 使用默认底面机位时，先核对 J2 在上、J4 在右、黑色 J6 靠左、底边 W / V / U 丝印可读。用这套样板练习时，建议先看基础档，加入制板图后观察走线、丝印、开窗，再核对精细档位号和焊料。请勿据此判断电气正确性、插接干涉、回流焊或生产质量。
 
@@ -18,7 +18,9 @@ The STEP includes components on both faces. Use Basic to view either side. The s
 
 装配 STEP 和制板包导出于 2026-12-29。飞针表中的 85 条元件记录、307 条引脚记录与该版主板归档一致。底面贴装表含 50 个实装位和 1 个空贴位。原始 STEP 保留 R7，首页三条底面命令均按 BOM 隐藏它。
 
-The source STEP retains R7. The example commands hide it using the BOM, leaving 50 fitted components on the bottom.
+在[精细模式成图](../../docs/images/pocket2/fine-2880.png)中，R7 保留两处露金，R24 保持实装。底面 145 个钢网开口中，有 143 个与 50 个实装位的引脚或焊盘匹配。一个散热焊盘可以分成多个钢网开口。精细档按位号细化 42 个片式器件，另有 4 个器件带专用外观。首页设计展示图来自较早的装配场景，其中缺少 R24。复现样板以此处的 STEP、BOM 和 CPL 为准。
+
+The sample BOM hides R7 and leaves its two pads bare. R24 stays fitted. Of the 145 stencil apertures on the bottom, 143 map to 50 fitted components. A thermal pad can span several apertures. Fine refines 42 chip passives and four other packages with the supplied appearance file. The earlier project gallery omits R24. The sample follows the published assembly files and keeps R24 fitted. Use `parts.json` for optional codes, index positions and ceramic colors.
 
 </details>
 

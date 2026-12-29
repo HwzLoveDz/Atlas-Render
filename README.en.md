@@ -1,6 +1,6 @@
 # Atlas Render
 
-[中文](README.md) · **English**　|　Windows x64 · Python 3.11 · 0.2.0
+[中文](README.md) · **English**　|　Windows x64 · Python 3.11 · 0.3.0.dev0 development build
 
 Turn a STEP assembly exported from EasyEDA Pro into a PCB product shot and an editable Blender scene on your computer. Add matching Gerbers and placement data to show traces, silkscreen and solder joints.
 
@@ -8,7 +8,7 @@ Turn a STEP assembly exported from EasyEDA Pro into a PCB product shot and an ed
 <a href="docs/images/showcase/knob.png"><img src="docs/images/showcase/knob.jpg" width="22%" alt="Haptic knob"></a><a href="docs/images/showcase/assembly.png"><img src="docs/images/showcase/assembly.jpg" width="22%" alt="Underside assembly"></a><a href="docs/images/showcase/bottom.png"><img src="docs/images/showcase/bottom.jpg" width="27%" alt="PCB bottom"></a><a href="docs/images/showcase/top.png"><img src="docs/images/showcase/top.jpg" width="27%" alt="PCB top"></a>
 </p>
 
-<p align="center"><sub>FOC_Pocket2 · Haptic knob, underside assembly, PCB bottom and top. Click any image for full resolution.</sub></p>
+<p align="center"><sub>FOC_Pocket2 design gallery · Haptic knob, underside assembly, PCB bottom and top. Click any image for full resolution.</sub></p>
 
 [One-minute walkthrough in Chinese, silent](docs/quickstart.mp4) · [Gerbers but no STEP?](docs/gerber.en.md) · [Offline setup](docs/TESTING.md)
 
@@ -22,13 +22,17 @@ Rendering requires no separate Blender installation, EDA account or AI model. Th
 
 ## Choose a mode
 
-All three views use the same camera and lighting. Compare the lettering on the breakaway tab, then zoom in on the IC leads and solder joints.
+These three renders use the bundled STEP assembly, the same bottom view and the same lights. Compare the lettering on the breakaway tab, then open the Fine image to inspect the leads on J2, the lid on Y2 and the two bare pads at R7. The opening gallery shows the design project. The three examples below can be reproduced from the bundled files.
 
 | Basic · 基础 | Enhanced · 增强 | Fine · 精细 |
 |:---:|:---:|:---:|
-| [![FOC_Pocket2 · basic](docs/images/pocket2/basic.png)](docs/images/pocket2/basic.png) | [![FOC_Pocket2 · enhanced](docs/images/pocket2/enhanced.png)](docs/images/pocket2/enhanced.png) | [![FOC_Pocket2 · fine](docs/images/pocket2/fine.png)](docs/images/pocket2/fine.png) |
-| Assembly STEP | Add a Gerber ZIP with drills | Add a BOM and CPL, optionally a markings JSON |
-| Board outline, connector orientation and component shapes | Copper patterns, mask openings and silkscreen | Placement and DNP checks, refined materials and solder |
+| [![FOC_Pocket2 · basic](docs/images/pocket2/basic.png)](docs/images/pocket2/basic.png) | [![FOC_Pocket2 · enhanced](docs/images/pocket2/enhanced.png)](docs/images/pocket2/enhanced.png) | [![FOC_Pocket2 · fine](docs/images/pocket2/fine.png)](docs/images/pocket2/fine-2880.png) |
+| Assembly STEP | Add a Gerber ZIP with drills | Add a BOM and CPL, optionally a part appearance file |
+| Outline, connector orientation and component shapes | Copper patterns, mask openings and silkscreen | Placement checks and 3D solder shaped by leads, stencil and exposed copper |
+
+[Full Fine render · 2880 × 2160](docs/images/pocket2/fine-2880.png) · [Marking and contact examples](samples/FOC_Pocket2/parts.json)
+
+Fine matches the STEP terminals to stencil apertures and exposed copper. It adds details such as wrapped end caps and curved fillets where the geometry fits, keeping the source meshes in a hidden Blender collection. The four engineering files work on their own. Omit `--parts` to skip the sample’s added markings and color overrides.
 
 ## Render your own PCB
 

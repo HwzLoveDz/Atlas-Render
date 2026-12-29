@@ -38,6 +38,58 @@ class Contract(unittest.TestCase):
         with zipfile.ZipFile(SAMPLE / "fab.zip") as z:
             self.assertEqual(len(z.namelist()), 8)
 
+    def test_same_version_cannot_hide_source_or_lock_changes(self):
+        import json
+
+        spec = importlib.util.spec_from_file_location("atlas_setup", ROOT / "install.py")
+        installer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(installer)
+        installer.HERE = self.dir
+        installer.BASE = self.dir / ".atlas"
+        (self.dir / "requirements").mkdir()
+        for name in ("geo", "studio", "step"):
+            (self.dir / "requirements" / (name + ".txt")).write_text(name, encoding="utf8")
+        for name in ("geo", "studio"):
+            path = installer.python(name)
+            path.parent.mkdir(parents=True)
+            path.touch()
+        installer.package_files = lambda: [self.b]
+        receipt = installer.BASE / "ready.json"
+
+        def stamp(step):
+            receipt.write_text(
+                json.dumps(
+                    {
+                        "version": __version__,
+                        "step": step,
+                        "locks": installer.lock_digests(step),
+                        "source": installer.source_signature(),
+                    }
+                ),
+                encoding="utf8",
+            )
+
+        stamp(False)
+        self.assertTrue(installer.current())
+        self.assertFalse(installer.current(require_step=True))
+        stamp(True)
+        self.assertTrue(installer.current(require_step=True))
+        self.b.write_text("edited", encoding="utf8")
+        self.assertFalse(installer.current())
+        stamp(True)
+        (self.dir / "requirements/studio.txt").write_text("edited", encoding="utf8")
+        self.assertFalse(installer.current())
+        receipt.write_text("[]", encoding="utf8")
+        self.assertFalse(installer.current())
+
+    def test_unmatched_sizes_and_tones(self):
+        extra = self.dir / "finish.json"
+        extra.write_text('{"marks":{},"chip_sizes_mm":{"unknown":[0.5,0.5,0.2]}}', encoding="utf8")
+        self.assertTrue(any("unknown" in note for note in normalize(self.b, self.c, extra)["notes"]))
+        extra.write_text('{"marks":{},"ceramic_tones":{"R7":2}}', encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "R7"):
+            normalize(self.b, self.c, extra)
+
     def test_chinese(self):
         t = normalize(self.b, self.c, None)
         self.assertEqual(t["bottom"], ["C1"])
@@ -134,29 +186,37 @@ class Contract(unittest.TestCase):
 
     def test_view_and_top_table(self):
         self.c.write_text("ref,side,x_mm,y_mm,deg\nC1,T,0,0,0\n")
-        data = normalize(self.b,self.c,None,"T")
-        self.assertEqual(match(data, ["C1"]), {"C1":"C1"})
+        data = normalize(self.b, self.c, None, "T")
+        self.assertEqual(match(data, ["C1"]), {"C1": "C1"})
         with self.assertRaises(ValueError):
-            normalize(self.b,self.c,None)
-        opts=parser().parse_args(["step","a.step","--side","top","--azimuth","-25","--elevation","65"])
-        self.assertEqual((opts.side,opts.azimuth,opts.elevation),("top",-25,65))
+            normalize(self.b, self.c, None)
+        opts = parser().parse_args(
+            ["step", "a.step", "--side", "top", "--azimuth", "-25", "--elevation", "65"]
+        )
+        self.assertEqual((opts.side, opts.azimuth, opts.elevation), ("top", -25, 65))
 
     def test_g85_slot(self):
         from atlas_render.engine.fab import expand_slots, gg, MM, region
-        text="M48\nMETRIC,TZ\nT01C0.6\n%\nT01\nX1.0Y2.0G85X2.0Y2.0\nM30\n"
-        primitives=[p for o in gg.ExcellonFile.from_string(expand_slots(text)).objects for p in o.to_primitives(MM)]
-        self.assertEqual(len(primitives),1)
-        for a,b in zip(region(primitives[0]).bounds,(0.7,1.7,2.3,2.3)):
-            self.assertAlmostEqual(a,b)
-        with self.assertRaises(ValueError): expand_slots(text.replace("METRIC","INCH"))
+
+        text = "M48\nMETRIC,TZ\nT01C0.6\n%\nT01\nX1.0Y2.0G85X2.0Y2.0\nM30\n"
+        primitives = [
+            p
+            for o in gg.ExcellonFile.from_string(expand_slots(text)).objects
+            for p in o.to_primitives(MM)
+        ]
+        self.assertEqual(len(primitives), 1)
+        for a, b in zip(region(primitives[0]).bounds, (0.7, 1.7, 2.3, 2.3)):
+            self.assertAlmostEqual(a, b)
+        with self.assertRaises(ValueError):
+            expand_slots(text.replace("METRIC", "INCH"))
 
     def test_preflight(self):
-        spec=importlib.util.spec_from_file_location("app",ROOT / "studio.py")
-        app=importlib.util.module_from_spec(spec)
+        spec = importlib.util.spec_from_file_location("app", ROOT / "studio.py")
+        app = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(app)
-        paths={k:str(SAMPLE/v[1]) for k,v in app.FIELDS.items()}
-        self.assertIn("已齐",app.preflight(paths))
-        paths["bom"]=""
-        self.assertIn("BOM",app.preflight(paths))
+        paths = {k: str(SAMPLE / v[1]) for k, v in app.FIELDS.items()}
+        self.assertIn("已齐", app.preflight(paths))
+        paths["bom"] = ""
+        self.assertIn("BOM", app.preflight(paths))
         with self.assertRaises(ValueError):
-            app.command(paths,0,"proof","green","balanced","AUTO",self.dir,el="nan")
+            app.command(paths, 0, "proof", "green", "balanced", "AUTO", self.dir, el="nan")

@@ -286,7 +286,7 @@ def aim(ob, at, to):
     ob.rotation_euler = (Vector(to) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
 
 
-def studio(s, settings, center, extent, z_min):
+def studio(s, settings, center, extent, z_min, *, lights=None):
     world = bpy.data.worlds.new("Studio")
     world.use_nodes = True
     s.world = world
@@ -297,7 +297,7 @@ def studio(s, settings, center, extent, z_min):
     factor = float(settings.get("scale", extent / 36.0))
     if factor <= 0:
         raise ValueError("Bad studio scale")
-    for name, at, to, w, h, power, color in shaders.LIGHTS:
+    for name, at, to, w, h, power, color in (shaders.LIGHTS if lights is None else lights):
         light = bpy.data.lights.new(name, "AREA")
         light.shape = "RECTANGLE"
         light.size = w * factor

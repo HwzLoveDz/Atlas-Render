@@ -235,28 +235,87 @@ def read(p, kind):
     return data, notes
 
 
-def marks_file(p):
+def print_data(p, *, include_contacts=False, include_finish=False):
     if not p:
-        return {}
+        if include_finish:
+            return {}, {}, [], {}, {}
+        return ({}, {}, []) if include_contacts else ({}, {})
     try:
         obj = json.loads(p.read_text(encoding="utf-8-sig"))
         marks = obj["marks"]
-        if not isinstance(marks, dict) or any(
-            not isinstance(v, str) or not 0 < len(v) <= 10 or not v.isprintable()
-            for v in marks.values()
+        if not isinstance(marks, dict) or len({k.upper() for k in marks}) != len(marks):
+            raise ValueError
+        for v in marks.values():
+            if (
+                not isinstance(v, str)
+                or len(v.split("\n")) > 2
+                or any(
+                    not 0 < len(line.strip()) <= 10 or len(line) > 10 or not line.isprintable()
+                    for line in v.split("\n")
+                )
+            ):
+                raise ValueError
+        styles = obj.get("style", {})
+        if not isinstance(styles, dict) or not styles.keys() <= marks.keys():
+            raise ValueError
+        for style in styles.values():
+            if not isinstance(style, dict) or style.keys() - {
+                "angle",
+                "size",
+                "bar",
+                "index",
+                "aspect",
+            }:
+                raise ValueError
+            for key, a, b in (("size", 0.05, 2), ("angle", -360, 360), ("aspect", 0.6, 1.25)):
+                if key in style and (
+                    type(style[key]) not in (float, int) or not a <= style[key] <= b
+                ):
+                    raise ValueError
+            if type(style.get("bar", False)) is not bool:
+                raise ValueError
+            if style.get("index", "none") not in ("none", "NW", "NE", "SW", "SE"):
+                raise ValueError
+        contacts = obj.get("warm_contacts", [])
+        if (
+            not isinstance(contacts, list)
+            or any(not isinstance(ref, str) or not ref.strip() for ref in contacts)
+            or len(set(r.upper() for r in contacts)) != len(contacts)
         ):
             raise ValueError
-        return marks
+        sizes = obj.get("chip_sizes_mm", {})
+        tones = obj.get("ceramic_tones", {})
+        if not isinstance(sizes, dict) or not isinstance(tones, dict):
+            raise ValueError
+        for mpn, dims in sizes.items():
+            if (
+                not mpn.strip()
+                or not isinstance(dims, list)
+                or len(dims) != 3
+                or not all(type(v) in (int, float) and 0.04 <= v <= 4.0 for v in dims)
+            ):
+                raise ValueError
+        if len(set(r.upper() for r in tones)) != len(tones) or any(
+            type(t) is not int or not 1 <= t <= 4 for t in tones.values()
+        ):
+            raise ValueError
+        if include_finish:
+            return marks, styles, contacts, sizes, tones
+        return (marks, styles, contacts) if include_contacts else (marks, styles)
     except (KeyError, TypeError, ValueError):
         raise ValueError(
-            '顶标应为 JSON 对象，如 {"marks":{"U3":"CLG6"}}，每项限 1 至 10 个可打印字符'
+            '顶标应为 JSON 对象，如 {"marks":{"U3":"CLG6"}}，每项最多两行，每行 1 至 10 个可打印字符。请核对 style、warm_contacts、chip_sizes_mm 和 ceramic_tones。'
         ) from None
+
+
+def marks_file(p):
+    return print_data(p)[0]
 
 
 def normalize(bom, cpl, parts, side="B"):
     b, bn = read(bom, "BOM")
     c, cn = read(cpl, "CPL")
-    marks = marks_file(parts)
+    marks, styles, contacts, sizes, tones = print_data(parts, include_finish=True)
     ignored = sorted(k for k, v in b.items() if v["fit"] == "EXCLUDE")
     wanted = {k for k, v in b.items() if v["fit"] == "FIT"}
     absent = wanted - c.keys()
@@ -277,10 +336,29 @@ def normalize(bom, cpl, parts, side="B"):
             raise ValueError(f"BOM {k} 缺少制造商料号")
         if not b[k]["package"]:
             bn.append(f"BOM {k} 封装列为空，保留 STEP 外形，不替换封装材质。")
+    for missing_mpn in sorted(set(sizes) - {b[ref]["mpn"] for ref in bottom}):
+        bn.append(f"外观尺寸未匹配到所选面实装料号 {missing_mpn}")
+    for ref in tones:
+        if ref.upper() not in bottom or not re.fullmatch(r"C\d+", ref.upper()):
+            raise ValueError(f"陶瓷色号 {ref} 没有匹配的所选面实装电容")
     for ref in marks:
         if ref.upper() not in bottom:
             raise ValueError(f"顶标 {ref} 没有匹配的所选面实装位号")
-    return dict(bom=b, cpl=c, bottom=sorted(bottom), marks=marks, excluded=ignored, notes=bn + cn)
+    for ref in contacts:
+        if ref.upper() not in bottom or not ref.upper().startswith(("J", "CN")):
+            raise ValueError(f"触点外观 {ref} 没有匹配的所选面实装连接器")
+    return dict(
+        bom=b,
+        cpl=c,
+        bottom=sorted(bottom),
+        marks=marks,
+        print_style=styles,
+        warm_contacts=contacts,
+        chip_sizes_mm=sizes,
+        ceramic_tones={r.upper(): t for r, t in tones.items()},
+        excluded=ignored,
+        notes=bn + cn,
+    )
 
 
 def match(data, visible):
@@ -304,12 +382,16 @@ def filter_population(parts, bom, cpl):
         if ref == "BOARD" or bom.get(ref, {}).get("fit") != "DNP":
             continue
         groups.setdefault(ref, set()).add(name)
-    board_top = max((p["hi"][2] for p in parts if p["names"][1].startswith("Board~") and "hi" in p), default=None)
+    board_top = max(
+        (p["hi"][2] for p in parts if p["names"][1].startswith("Board~") and "hi" in p), default=None
+    )
     for ref, names in groups.items():
         if len(names) != 1:
             raise ValueError(f"空贴位号 {ref} 对应多个 STEP 实例")
-        if board_top is not None and cpl.get(ref, {}).get("side") == "B" and any(
-            p["names"][1] in names and p["hi"][2] > board_top + 0.01 for p in parts
+        if (
+            board_top is not None
+            and cpl.get(ref, {}).get("side") == "B"
+            and any(p["names"][1] in names and p["hi"][2] > board_top + 0.01 for p in parts)
         ):
             raise ValueError(f"空贴位号 {ref} 的 CPL 底面与 STEP 顶面冲突")
         if cpl.get(ref, {}).get("side") == "T" and any(

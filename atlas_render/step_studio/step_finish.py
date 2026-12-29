@@ -1,4 +1,4 @@
-"""Experimental single-STEP finish pass. Uses only surfaces from this assembly."""
+"""Material roles and fallback solder for a STEP-only assembly."""
 
 import json
 import sys
@@ -17,6 +17,9 @@ def matte(p):
     if ref == "BOARD":
         return "laminate"  # Board face finish is geometric, independent of STEP colour.
     if re.match("J|CN", ref):
+        if min(a) <= 0.011 and -p["hi"][2] > 0.045 and max(a) > 0.1:
+            # Flat library print on a connector housing, not an extra moulding.
+            return "housing_print"
         if code == "ffffff":
             return "nylon"
         if code == "ffff00":
@@ -24,20 +27,38 @@ def matte(p):
         if code in ["000000", "0d0d0d"]:
             return "lcp"
         return "stamped"
-    if re.match(r"[CR]\d", ref):
-        if code == "b3b3b3":
+    if re.fullmatch(r"[CR]\d+", ref):
+        if code in ("b3b3b3", "c8c8c8") or (
+            color
+            and 0.44 <= min(color) <= 0.92
+            and max(color) - min(color) < 0.05
+            and abs(p["hi"][2]) < 0.05
+        ):
             return "nickel"
+        if code in ("ffffff", "000000") and p["hi"][2] < -0.001:
+            return "passive_print"
         if code == "ffffff":
             return "alumina"
         if ref.startswith("C"):
-            return "ceramic" + str(1 + int(ref[1:]) % 4)
+            # Identical parts keep the same material after re-annotation.
+            return "ceramic2"
         return "resblack"
     if ref.startswith("Q") and color is None:
         return "leadplate" if large < 0.95 else "epoxy"
-    if ref.startswith("D"):
-        return "stamped" if code in ("b1b1b1", "606060") else "epoxy"
+    neutral = bool(color and min(color) >= 0.36 and max(color) - min(color) < 0.085)
+    at_board = abs(p["hi"][2]) <= 0.075
+    if ref.startswith(("D", "Q")):
+        if code == "ffffff" and a[2] < 0.01:
+            return "package_print"
+        return "stamped" if neutral and at_board else "epoxy"
     if ref.startswith("Y"):
-        return "crystal" if a[2] > 0.2 else "brushed"
+        if code == "ffffff" and p["hi"][2] < -0.02:
+            return "package_print"
+        if color and max(color) < 0.35:
+            return "crystal"
+        if p["hi"][2] >= -0.03:
+            return "nickel"
+        return "brushed"
     if ref.startswith("U"):
         if code == "00ff00":
             return "interposer"
@@ -47,9 +68,11 @@ def matte(p):
             return "magcore"
         if "SIL" in p["names"][1] and code == "ffffff":
             return "electrode"
-        if code in ("a61702", "f4f4f4", "ffffff", "868686"):
+        if code in ("a61702", "f4f4f4", "ffffff", "868686") or (neutral and at_board):
             return "leadplate"
         return "epoxy"
+    if neutral and at_board and ref.startswith(("L", "F", "FB", "X", "SW")):
+        return "stamped"
     return "alumina" if color and min(color) > 0.6 else "epoxy"
 
 
@@ -97,15 +120,80 @@ def fillet(rect):
     return (rings, faces)
 
 
+def top_faces(parts, arrays, refs):
+    """Find the largest flat printable surface, in the viewed face coordinates."""
+    surfaces = {}
+    for p in parts:
+        ref = p["names"][1].split("~")[0]
+        if ref not in refs or p["lo"][2] >= -0.075:
+            continue
+        k = p["key"]
+        v = arrays[k + "v"].astype(float) * [-1, 1, -1]
+        z = v[:, 2].max()
+        face = v[v[:, 2] > z - 0.0002, :2]
+        if len(face) < 3:
+            continue
+        from shapely import MultiPoint
+
+        hull = MultiPoint(face).convex_hull
+        if hull.area < 0.05 or hull.area < 0.62 * hull.minimum_rotated_rectangle.area:
+            continue
+        rect = np.asarray(hull.minimum_rotated_rectangle.exterior.coords)[:4]
+        delta = rect[1:] - rect[:-1]
+        wh = np.linalg.norm(delta[:2], axis=1)
+        if min(wh) < 0.18:
+            continue
+        j = int(wh.argmax())
+        a = float(np.arctan2(delta[j, 1], delta[j, 0]))
+        if abs(wh[0] - wh[1]) < 0.001:
+            a = (a + np.pi / 4) % (np.pi / 2) - np.pi / 4
+        a = (a + np.pi / 2) % np.pi - np.pi / 2
+        item = dict(
+            key=k,
+            xy=rect.mean(0).tolist(),
+            wh=sorted(wh.tolist(), reverse=True),
+            z=float(z),
+            angle=a,
+            coverage=hull.area / np.prod(wh),
+        )
+        # Ignore isolated raised library lettering and polarity dots.
+        prev = surfaces.get(ref)
+        if prev and (
+            prev["z"] > z + 0.004
+            or (abs(prev["z"] - z) <= 0.004 and np.prod(prev["wh"]) >= np.prod(wh))
+        ):
+            continue
+        surfaces[ref] = item
+    for p in parts:
+        ref = p["names"][1].split("~")[0]
+        if ref not in surfaces or matte(p) != "crystal":
+            continue
+        item = surfaces[ref]
+        v = arrays[p["key"] + "v"].astype(float) * [-1, 1, -1]
+        top = v[:, 2].max()
+        if not 0 <= item["z"] - top <= 0.12:
+            continue
+        a = item["angle"]
+        axes = np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+        edge = (v[v[:, 2] > top - 0.0002, :2] - item["xy"]) @ axes.T
+        if len(edge) > 3:
+            item["support_wh"] = (2 * np.minimum(edge.max(0), -edge.min(0)) - 0.04).tolist()
+    return surfaces
+
+
 def process(folder):
     desc = json.loads((folder / "raw.json").read_bytes())
     npz = np.load(folder / "raw.npz")
     coats = {}
     joints = []
+    reflow = folder / "reflow.json"
     used = []
+    detailed = reflow.exists()
     for p in desc["parts"]:
         key = p["key"]
         coats[key] = role = matte(p)
+        if detailed:
+            continue
         if (
             role not in ("nickel", "stamped", "leadplate", "electrode", "contact")
             or p["lo"][2] > -0.015
@@ -129,7 +217,27 @@ def process(folder):
             if shape:
                 used.append(rect)
                 joints.append([p["names"][1].split("~")[0], *shape])
-    (folder / "finish.json").write_text(json.dumps({"roles": coats, "joints": joints}), "utf8")
+    detail = json.loads(reflow.read_bytes()) if reflow.exists() else {"joints": joints}
+    if detailed:
+        if __package__:
+            from .reflow import module_feet
+        else:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from reflow import module_feet
+        info = json.loads((folder / "films.json").read_bytes())
+        printable = set(info["marks"]) | {r for r in info["refs"] if re.fullmatch(r"Y\d+", r.upper())}
+        detail["faces"] = top_faces(desc["parts"], npz, printable)
+        detail["module_bonds"] = list(
+            module_feet(
+                desc["parts"],
+                npz,
+                {r: p for r, p in info["refs"].items() if r not in info["reflow"]["profiles"]},
+                detail["lifts"],
+                matte,
+            )
+        )
+    joints = detail["joints"]
+    (folder / "finish.json").write_text(json.dumps(dict(roles=coats, **detail)), "utf8")
     print("roles", len(coats), "approximate menisci", len(joints), flush=True)
 
 

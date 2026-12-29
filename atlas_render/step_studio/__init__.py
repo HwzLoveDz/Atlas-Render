@@ -27,7 +27,11 @@ def register(commands):
     p.add_argument("--side", choices=["top", "bottom"], default="bottom")
     p.add_argument("--azimuth", type=float, help="绕板方位角，0 从下向上看")
     p.add_argument("--elevation", type=float, help="仰角 10–90 度")
-    p.add_argument("--dnp-bom", type=Path, help="Optional BOM for explicit DNP suppression in basic / enhanced mode")
+    p.add_argument(
+        "--dnp-bom",
+        type=Path,
+        help="Optional BOM for explicit DNP suppression in basic / enhanced mode",
+    )
     for key in ["gerber", "bom", "cpl", "parts", "out"]:
         p.add_argument("--" + key, type=Path)
     p.add_argument("--mode", choices=["auto", *GUIDE], default="auto")
@@ -95,6 +99,7 @@ def assemble(opts, out, geo, studio, environment):
     hashes = {name: sha(p) for name, p in sources.items()}
     data = normalize(opts.bom, opts.cpl, opts.parts, "T" if top else "B") if mode == "fine" else None
     from .tabular import read, filter_population
+
     population = data["bom"] if data else read(opts.dnp_bom, "BOM")[0] if opts.dnp_bom else {}
     if data:
         for msg in data["notes"]:
@@ -107,13 +112,20 @@ def assemble(opts, out, geo, studio, environment):
         with zipfile.ZipFile(opts.gerber) as z:
             if sum(f.file_size for f in z.infolist()) > 256 * 1024**2:
                 raise ValueError("制板包解压后超过 256 MiB，请仅保留单板所需文件")
-            for ext in ((".GTL", ".GTS", ".GTO", ".GTP", ".GKO") if top else (".GBL", ".GBS", ".GBO", ".GBP", ".GKO")):
+            for ext in (
+                (".GTL", ".GTS", ".GTO", ".GTP", ".GKO")
+                if top
+                else (".GBL", ".GBS", ".GBO", ".GBP", ".GKO")
+            ):
                 if sum(f.upper().endswith(ext) for f in z.namelist()) != 1:
                     raise ValueError("Gerber 需要且只能有一份 " + ext)
             if not any(f.upper().endswith(".DRL") for f in z.namelist()):
                 raise ValueError("缺少公制钻孔 DRL")
     receipt = dict(
-        mode=mode, side=opts.side, azimuth=opts.azimuth, elevation=opts.elevation,
+        mode=mode,
+        side=opts.side,
+        azimuth=opts.azimuth,
+        elevation=opts.elevation,
         files=hashes,
         quality=opts.quality,
         device=opts.device,
@@ -160,28 +172,42 @@ def assemble(opts, out, geo, studio, environment):
             raise ValueError("需要含 Board~ 板体的立创专业版装配 STEP，单个实体不适用")
         receipt["source_groups"] = len(parts)
         descriptor = json.loads((work / "raw.json").read_bytes())
-        receipt["empty_shapes"] = sorted({n[1].split("~")[0] for n in descriptor.get("empty", []) if len(n)>1})
+        receipt["empty_shapes"] = sorted(
+            {n[1].split("~")[0] for n in descriptor.get("empty", []) if len(n) > 1}
+        )
         populated = {p["names"][1].split("~")[0] for p in parts}
-        missing = [k for k in receipt["empty_shapes"] if any(c.isdigit() for c in k) and k not in populated]
+        missing = [
+            k for k in receipt["empty_shapes"] if any(c.isdigit() for c in k) and k not in populated
+        ]
         if missing:
             warning = "STEP 包含无曲面的子项，请核对 " + ", ".join(missing)
-            print(warning,flush=True)
-            if data: data["notes"].append(warning)
-            else: receipt.setdefault("notes", []).append(warning)
+            print(warning, flush=True)
+            if data:
+                data["notes"].append(warning)
+            else:
+                receipt.setdefault("notes", []).append(warning)
         receipt["small_faces"] = descriptor.get("small_faces", [])
         if receipt["small_faces"]:
             warning = "未能网格化的微小曲面（位号、平方毫米）" + str(receipt["small_faces"])
             print(warning, flush=True)
-            if data: data["notes"].append(warning)
-            else: receipt.setdefault("notes", []).append(warning)
+            if data:
+                data["notes"].append(warning)
+            else:
+                receipt.setdefault("notes", []).append(warning)
         parts, dropped = filter_population(parts, population, data["cpl"] if data else {})
+        # Keep the contact surfaces for a visual DNP mask only. They must never be
+        # added to the populated assembly, or counted as visible components.
+        hidden = [p for p in descriptor["parts"] if p["names"][1].split("~", 1)[0].upper() in dropped]
+        if hidden:
+            descriptor["unpopulated"] = hidden
         if top:
             import numpy as np
+
             height = max(p["hi"][2] for p in parts if p["names"][1].startswith("Board~"))
             # Rotate the transient assembly by 180 degrees about Y. CAM/CPL follow in layers.
             with np.load(work / "raw.npz") as src:
                 arrays = dict(src)
-            for p in parts:
+            for p in parts + hidden:
                 points = arrays[p["key"] + "v"]
                 points[:, 0] *= -1
                 points[:, 2] = height - points[:, 2]
@@ -191,7 +217,8 @@ def assemble(opts, out, geo, studio, environment):
         if top or dropped:
             descriptor["parts"] = parts
             dump("raw.json", descriptor)
-            if dropped: print("按 BOM 隐藏空贴模型", dropped, flush=True)
+            if dropped:
+                print("按 BOM 隐藏空贴模型", dropped, flush=True)
         receipt["suppressed"] = dropped
         receipt["population"] = "bom" if population else "as_exported"
         receipt["step_groups"] = len(parts)
@@ -203,6 +230,10 @@ def assemble(opts, out, geo, studio, environment):
             }
             lookup = match(data, visible)
             data["marks"] = {lookup[k.upper()]: v for k, v in data["marks"].items()}
+            data["print_style"] = {
+                lookup[k.upper()]: v for k, v in data.get("print_style", {}).items()
+            }
+            data["warm_contacts"] = [lookup[k.upper()] for k in data.get("warm_contacts", [])]
             dump("tables.json", data)
             receipt.update(excluded=data["excluded"], notes=data["notes"])
         print("[3/5] 核对板框、开窗和贴装位置", flush=True)
@@ -211,14 +242,24 @@ def assemble(opts, out, geo, studio, environment):
             films = json.loads((work / "films.json").read_bytes())
             receipt.update(
                 areas_mm2=films["areas"],
+                via_mask=films["via_mask"],
+                reflow=films.get("reflow", {}),
                 outline_delta=films["edge_delta_mm"],
                 paste_overlap=films["paste_coverage"],
                 raw_overlap=films["raw_overlap"],
                 plated_slot_paste_mm2=films["plated_slot_paste_mm2"],
             )
+            if "substrate" in films:
+                receipt["substrate"] = films["substrate"]
+            elif data:
+                note = "制板轮廓与平板挤出条件不符，保留 STEP 板体"
+                print(note, flush=True)
+                receipt.setdefault("notes", []).append(note)
             if films["plated_slot_paste_mm2"]:
-                note = (f"钢网跨金属化槽 {films['plated_slot_paste_mm2']} mm²，"
-                        f"原始重合 {films['raw_overlap']:.2%}，槽外 {films['paste_coverage']:.2%}。请复核插脚。")
+                note = (
+                    f"钢网跨金属化槽 {films['plated_slot_paste_mm2']} mm²，"
+                    f"原始重合 {films['raw_overlap']:.2%}，槽外 {films['paste_coverage']:.2%}。请复核插脚。"
+                )
                 print(note, flush=True)
                 receipt.setdefault("notes", []).append(note)
             if films["outside_copper"] > 0.01:
@@ -237,6 +278,9 @@ def assemble(opts, out, geo, studio, environment):
                         "所选面坐标偏差过大 " + ", ".join(wrong) + "。请使用顶视坐标，不要预镜像。"
                     )
                 receipt.update(references=len(films["refs"]), dnp=films["dnp"], marks=films["marks"])
+            for note in films.get("reflow", {}).get("warnings", []):
+                print("提示 ·", note, flush=True)
+                receipt.setdefault("notes", []).append(note)
         worker("step_finish.py", ".")
         if not opts.check:
             dump("manifest.json", dict(receipt, files=inputs))
@@ -249,6 +293,19 @@ def assemble(opts, out, geo, studio, environment):
                     check=True,
                 )
             result = json.loads((work / "actual.json").read_bytes())
+            for kind, skipped in (
+                ("未找到可用的顶标平面", result.get("unprinted_marks", [])),
+                (
+                    "未识别出独立触点排",
+                    sorted(set(films.get("warm_contacts", [])) - set(result.get("warm_contacts", [])))
+                    if data
+                    else [],
+                ),
+            ):
+                if skipped:
+                    note = kind + " · " + ", ".join(skipped)
+                    print(note, flush=True)
+                    receipt.setdefault("notes", []).append(note)
             if sha(work / "actual.png") != result["png"]:
                 raise ValueError("PNG 核验失败")
             result["inputs"] = receipt

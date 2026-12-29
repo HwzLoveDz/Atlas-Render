@@ -17,7 +17,7 @@ Use Windows x64 and 64-bit Python 3.11. Run commands from the checkout. Keep inp
 
 ## Assembly STEP
 
-Install once, run the doctor, then select one sample command. Replace the sample paths with the user's inputs for a real job. See [input conventions](../../docs/STEP-MODES.md).
+Run the installer after changing source files, even when the version is unchanged. Run the doctor, then select one sample command. Replace the sample paths with the user's inputs for a real job. See [input conventions](../../docs/STEP-MODES.md).
 
 ```powershell
 .\Install.cmd --step
@@ -29,10 +29,12 @@ $p = ".\samples\FOC_Pocket2"
 ```
 
 1. Basic needs only the STEP. Enhanced adds a Gerber ZIP with the selected face, outline and drills. In these two modes use `--dnp-bom` only when a BOM identifies unpopulated components. Otherwise preserve the STEP population.
-2. Fine adds matching `--bom` and `--cpl`. Omit `--parts` unless verified markings are available. Do not invent markings or borrow the sample's values. Supply top-view coordinates even for the bottom face.
+2. Fine adds matching `--bom` and `--cpl`. Use `--parts` only for supplied marking or appearance information. When the inputs lack these details, omit this option and disclose the remaining visual assumptions. Do not invent markings or borrow the sample's values. Supply top-view coordinates even for the bottom face.
 3. Default is bottom. Use `--side top` for top. The sample supports top in Basic only. Keep the preset camera unless requested, or set both `--azimuth` and `--elevation`. Try `--exposure detail` if bright edges disappear.
 4. Append `--check` to the selected command first. Inspect `manifest.json`, including suppressed references. Resolve mismatches before rendering. Remove `--check` and use a fresh output directory for the image.
 5. Inspect `actual.png` for orientation, clipping, readable silkscreen where supplied and empty sites. Compare `actual.json` with the manifest and requested mode. Reopen `scene.blend` when verifying editability. Final STEP output is 2880 × 2160 with a 56-sample cap. Link the PNG, scene and records. The image in `share.zip` still shows visible markings. The job-based verify command below does not apply to STEP.
+
+6. For Fine, inspect `reflow.profiles`, `via_mask`, and any missing or unassigned windows. Confirm the native parts remain accessible in `01 | Original STEP parts` for components with an optical substitute. Use the four engineering inputs alone as a control when changing the part library. For the bundled final shot, run the [visual and geometry checks](../../docs/TESTING.md) as separate steps.
 
 ## Gerber job inputs
 

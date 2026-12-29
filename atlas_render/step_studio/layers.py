@@ -7,6 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from camlib import geo
+from reflow import finish
+from step_finish import matte
 from zipfile import ZipFile
 import shapely as sh
 import numpy as np
@@ -20,8 +22,11 @@ def coverage(paste, pads, slots):
     eligible = paste.difference(slots)
     if eligible.area <= 0:
         raise ValueError("钢网全部落在槽内，请检查坐标和单位")
-    return (eligible.intersection(pads).area / eligible.area,
-            paste.intersection(pads).area / paste.area, paste.area - eligible.area)
+    return (
+        eligible.intersection(pads).area / eligible.area,
+        paste.intersection(pads).area / paste.area,
+        paste.area - eligible.area,
+    )
 
 
 def drill(z):
@@ -32,43 +37,204 @@ def drill(z):
     for n in z.namelist():
         if not n.upper().endswith(".DRL"):
             continue
+        name = Path(n).name.upper()
         text = z.read(n).decode()
+        d = None
         if "METRIC" not in text:
             raise ValueError("Only metric drill units supported")
         if "ICI,ON" in text or "G91" in text:
             raise ValueError("仅支持绝对坐标钻孔")
         tools = {a: float(b) for a, b in re.findall(r"(T\d+)C([\d.]+)", text)}
         for l in text.splitlines():
-            if l in tools:
-                d = tools[l]
+            if re.fullmatch(r"T\d+", l):
+                d = tools.get(l)
             if l.startswith("X"):
+                if d is None or d <= 0:
+                    raise ValueError("钻孔坐标缺少有效刀具 " + name)
                 hit = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)", l)
                 if hit is None:
-                    slot = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)G85X(-?[\d.]+)Y(-?[\d.]+)",l)
+                    slot = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)G85X(-?[\d.]+)Y(-?[\d.]+)", l)
                     if not slot:
                         raise ValueError("无法解析钻槽，请使用公制 G85")
-                    x,y,u,w=map(float,slot.groups())
-                    hole = sh.LineString([(x,y),(u,w)]).buffer(d/2,quad_segs=16)
+                    x, y, u, w = map(float, slot.groups())
+                    hole = sh.LineString([(x, y), (u, w)]).buffer(d / 2, quad_segs=16)
                     holes.append(hole)
                     if Path(n).name.upper() == "DRILL_PTH_THROUGH.DRL":
                         slots.append(hole)
                     continue
                 x, y = map(float, hit.groups())
                 holes.append(Point(x, y).buffer(d / 2, quad_segs=16))
-                if "Via" in n:
+                if "VIA" in name:
                     v.append((x, y, d))
-                elif "NPTH" not in n:
+                elif "PTH" in name and "NPTH" not in name:
                     pth.append((x, y, d))
     return sh.union_all(holes), v, pth, sh.union_all(slots)
+
+
+def film_mesh(key, polygon, height, stepped):
+    """Single-sided previews and closed volumes share one winding convention."""
+    if __package__:
+        from ..engine.solid import prism
+    else:
+        from solid import prism
+    from shapely.affinity import scale
+
+    face = scale(polygon, xfact=-1, origin=(0, 0))
+    eps = {"copper": 0.0011, "silk": 0.00055, "gold": 0.00048, "paste": 0.00047}
+    depth = {"silk": 0.0215, "gold": 0.009, "copper": 0.023, "paste": 0.031}
+    geometry = []
+
+    def collect(key, role, verts, faces, *_):
+        geometry.append((verts.astype("f4"), faces.astype("i4")))
+
+    if not face.is_empty:
+        prism(
+            key,
+            key,
+            face,
+            height - (depth[key] if stepped else 0),
+            height,
+            eps=eps[key] if stepped else 0.001,
+            emit=collect,
+        )
+    if not geometry:
+        return np.empty((0, 3), dtype="f4"), np.empty((0, 3), dtype="i4")
+    verts, faces = geometry[0]
+    if stepped and key == "paste":
+        # Ripple just the upper surface. The underside seats flat against metal.
+        keep = verts[:, 2] > height - 0.0001
+        x, y = verts[keep, :2].T
+        verts[keep, 2] += 0.00165 * np.sin(x * 17.45 + y * 5.4) + 0.00103 * np.cos(y * 15 + x * 1.5)
+    return verts, faces
+
+
+def via_relief(out, via, mask, outline, *, fine=True):
+    """Drape a shallow resist film only where the actual opening allows it.
+
+    CAM xy is reflected once, after the clips. A nearby pad touching an edge
+    of the via cannot turn the entire tent into a dark, fully exposed bore.
+    """
+    if __package__:
+        from .packages import trim_mesh
+    else:
+        from packages import trim_mesh
+    n = 24
+    angle = np.arange(n) * 2 * np.pi / n
+    unit = np.column_stack((np.cos(angle), np.sin(angle)))
+    levels = (
+        [(0.35, -0.0067), (0.62, -0.005), (0.80, 0.0007), (0.93, 0.008), (1.0, 0.011), (1.05, 0.011)]
+        if fine
+        else [(1.05, 0.010)]
+    )
+    indices = []
+    for j in range(len(levels)):
+        for k in range(n):
+            a = 1 + n * j + k
+            b = 1 + n * j + (k + 1) % n
+            if j:
+                indices.extend([(a - n, a, b), (a - n, b, b - n)])
+            else:
+                indices.append((0, a, b))
+    faces = np.asarray(indices, dtype=np.int32)
+    vv, ff = [], []
+    total = 0
+    counts = {"covered": 0, "partial": 0, "open": 0}
+    sh.prepare(mask)
+    sh.prepare(outline)
+    for x, y, diameter in via:
+        radius = 0.5 * diameter
+        bore = Point(x, y).buffer(radius, quad_segs=16)
+        if mask.covers(bore) or not outline.covers(bore):
+            counts["open"] += 1
+            continue
+        noise = 0.0009 * (np.sin(3 * angle - x) + 0.46 * np.cos(5 * angle - y))
+        rings = [np.c_[unit * (radius * r) + [x, y], z + noise * (1.0 - r)] for r, z in levels]
+        v = np.vstack([[x, y, -0.007 if fine else 0.005], *rings])
+        f = faces
+        disk = Point(x, y).buffer(1.06 * radius, quad_segs=16)
+        status = "covered"
+        if mask.intersects(disk) or not outline.covers(disk):
+            # Clip the full flank, including the rim that overlaps the copper.
+            piece = disk.intersection(outline).difference(mask)
+            result = trim_mesh(v, f, piece) if not piece.is_empty else None
+            if not result:
+                counts["open"] += 1
+                continue
+            v, f = result
+            if mask.intersection(bore).area > 1e-7:
+                status = "partial"
+        counts[status] += 1
+        v[:, 0] *= -1
+        vv.append(v)
+        ff.append(f[:, ::-1] + total)
+        total += len(v)
+    if vv:
+        out["tentv"] = np.vstack(vv).astype("f4")
+        out["tentf"] = np.vstack(ff).astype("i4")
+    return counts
+
+
+def substrate(out, desc, arrays, body, outline, drills, via):
+    """Reconstruct only a planar extrusion with matching native and CAM outlines.
+
+    The STEP exporter often represents tented vias by a continuous surface.
+    Remove those circles from both sides of the comparison; any other missing
+    cutout, different board contour or irregular stack keeps the native body.
+    """
+    pieces = [p for p in desc["parts"] if p["names"][1].split("~", 1)[0] == "Board"]
+    if len(pieces) != 1 or outline.geom_type != "Polygon":
+        return
+    points = arrays[pieces[0]["key"] + "v"]
+    depth = float(points[:, 2].max())
+    if (
+        not 0.20 <= depth <= 8
+        or not np.logical_or(abs(points[:, 2]) < 1e-5, abs(points[:, 2] - depth) < 1e-5).all()
+    ):
+        return
+    via_openings = sh.union_all([Point(x, y).buffer(d / 2, quad_segs=16) for x, y, d in via])
+    target = outline.difference(drills)
+    if target.geom_type != "Polygon" or target.is_empty:
+        return
+    tolerance = 0.025
+    if (
+        target.difference(body.buffer(tolerance, quad_segs=4)).area > 1e-6
+        or body.difference(target.buffer(tolerance, quad_segs=4)).difference(via_openings).area > 1e-6
+    ):
+        return
+    # Keep all drilled walls, even below the small caps over tented vias.
+    from shapely.affinity import scale
+
+    if __package__:
+        from ..engine.solid import prism
+    else:
+        from solid import prism
+    geometry = scale(target, xfact=-1, origin=(0, 0))
+
+    def surface(key, role, v, f, *_):
+        out[key + "v"] = v.astype("f4")
+        out[key + "f"] = f.astype("i4")
+
+    prism("substrate", "laminate", geometry, -depth + 0.028, -0.028, emit=surface)
+    if "substratev" not in out:
+        return
+    return dict(
+        thickness_mm=round(depth, 6),
+        registration_limit_mm=tolerance,
+        through_cutouts=len(target.interiors),
+        via_drills=len(via),
+    )
 
 
 def convert():
     a = np.load("raw.npz")
     desc = json.loads(Path("raw.json").read_bytes())
     top = desc.get("top", False)
+
     def orient(g):
         from shapely.affinity import scale
+
         return scale(g, xfact=-1, origin=(0, 0)) if top else g
+
     bounds = {}
     slices = []
     for p in desc["parts"]:
@@ -92,6 +258,7 @@ def convert():
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
         from fab import outline as routed_outline, gg, MM
         from camlib import grab
+
         layer = gg.GerberFile.from_string(z.read(grab(z, "GKO")).decode("utf8"))
         outline = orient(routed_outline([p for o in layer.objects for p in o.to_primitives(MM)]))
         err = max(abs(x - y) for x, y in zip(outline.bounds, body.bounds))
@@ -100,8 +267,8 @@ def convert():
         drills, via, pth, slots = drill(z)
         if top:
             drills = orient(drills)
-            via, pth = ([(-x,y,d) for x,y,d in rows] for rows in (via,pth))
-        layers = ("GTL","GTS","GTP","GTO") if top else ("GBL","GBS","GBP","GBO")
+            via, pth = ([(-x, y, d) for x, y, d in rows] for rows in (via, pth))
+        layers = ("GTL", "GTS", "GTP", "GTO") if top else ("GBL", "GBS", "GBP", "GBO")
         gb, opening, paste, silk = [orient(geo(z, t)) for t in layers]
     meta.update(
         edge_delta_mm=err,
@@ -115,20 +282,32 @@ def convert():
     pb = sh.get_parts(paste)
     meta["pads"] = [list(g.bounds) for g in pb if g.area > 0.001]
     ratio, raw_ratio, excluded = coverage(paste, pads, orient(slots))
-    meta.update(paste_coverage=round(ratio, 5), raw_overlap=round(raw_ratio, 5),
-                plated_slot_paste_mm2=round(excluded, 6))
+    meta.update(
+        paste_coverage=round(ratio, 5),
+        raw_overlap=round(raw_ratio, 5),
+        plated_slot_paste_mm2=round(excluded, 6),
+    )
     if ratio < 0.95:
-        raise ValueError(f"锡膏与开窗内铜面重合率 {meta['paste_coverage']:.2%}，要求至少 95%。请核查钢网、孔位、板面和版次")
+        raise ValueError(
+            f"锡膏与开窗内铜面重合率 {meta['paste_coverage']:.2%}，要求至少 95%。请核查钢网、孔位、板面和版次"
+        )
+    spec = {}
     if Path("tables.json").exists():
-        spec=json.loads(Path("tables.json").read_bytes())
-        bom,cpl=spec['bom'],spec['cpl']
-        refs={}
-        dnps=sorted(k for k,b in bom.items() if b["fit"]=="DNP" and cpl.get(k,{}).get("side","T" if top else "B")==("T" if top else "B"))
+        spec = json.loads(Path("tables.json").read_bytes())
+        bom, cpl = spec["bom"], spec["cpl"]
+        refs = {}
+        dnps = sorted(
+            k
+            for k, b in bom.items()
+            if b["fit"] == "DNP"
+            and cpl.get(k, {}).get("side", "T" if top else "B") == ("T" if top else "B")
+        )
         for ref in bounds:
-            c=cpl[ref.upper()]
-            b=bom[ref.upper()]
+            c = cpl[ref.upper()]
+            b = bom[ref.upper()]
             xy = np.array([float(c["x_mm"]), float(c["y_mm"])])
-            if top: xy[0] *= -1
+            if top:
+                xy[0] *= -1
             dev = float(np.linalg.norm(np.mean(bounds[ref], axis=0)[:2] - xy))
             refs[ref] = dict(
                 mpn=b["mpn"],
@@ -137,25 +316,49 @@ def convert():
                 deg=float(c["deg"]) * (-1 if top else 1),
                 offset=round(dev, 4),
             )
-        meta.update(refs=refs, dnp=dnps, marks=spec["marks"])
-    for key, g, h in [
-        ("copper", gb.difference(opening).intersection(valid), 0.004),
-        ("gold", pads, 0.007),
-        ("silk", silk.intersection(valid).difference(opening), 0.016),
-        ("paste", pads.intersection(paste), 0.013),
-    ]:
-        g = sh.set_precision(g, 0.0002).simplify(0.001)
-        triangles = sh.get_parts(sh.constrained_delaunay_triangles(g))
-        xy = (
-            sh.get_coordinates(sh.orient_polygons(triangles))
-            .reshape(-1, 4, 2)[:, :3, :]
-            .reshape(-1, 2)
+        meta.update(refs=refs, dnp=dnps, marks=spec["marks"], print_style=spec.get("print_style", {}))
+        meta["warm_contacts"] = spec.get("warm_contacts", [])
+    visual_paste = pads.intersection(paste)
+    if spec or desc.get("unpopulated"):
+        bodies = []
+        visual_paste, joints, lifts, report = finish(
+            pads, paste, meta, desc, a, spec, matte, bodies=bodies
         )
-        xy[:, 0] *= -1
-        v, ix = np.unique(xy, axis=0, return_inverse=True)
-        out[key + "v"] = np.column_stack((v, np.full(len(v), h))).astype("f4")
-        out[key + "f"] = ix.reshape(-1, 3)[:, ::-1].astype("i4")
+        meta["reflow"] = report
+        if spec:
+            Path("reflow.json").write_text(
+                json.dumps(dict(joints=joints, lifts=lifts, bodies=bodies)), "utf8"
+            )
+    stepped = bool(spec)
+    if stepped:
+        board = substrate(out, desc, a, body, outline, drills, via)
+        if board:
+            meta["substrate"] = board
+            meta["drill_walls"] = via
+            valid = outline.difference(drills)
+    meta["via_mask"] = via_relief(out, via, opening, outline, fine=stepped)
+    legend = silk.intersection(valid).difference(opening)
+    if stepped:
+        meta["barrels"] = [
+            (x, y, d)
+            for x, y, d in sorted(set(pth) - set(via))
+            if d > 0.08
+            and body.distance(Point(x, y)) > d * 0.39
+            and pads.intersection(Point(x, y).buffer(d * 0.59)).area > 0.12 * d * d
+        ]
+        if via:
+            caps = sh.union_all([Point(x, y).buffer(d * 0.51) for x, y, d in via])
+            legend = silk.intersection(valid.union(caps).intersection(outline)).difference(opening)
+    for key, g, h in [
+        ("copper", gb.difference(opening).intersection(valid), 0.011 if stepped else 0.004),
+        ("gold", pads, 0.021 if stepped else 0.007),
+        ("silk", legend, 0.034 if stepped else 0.016),
+        ("paste", visual_paste, 0.0425 if stepped else 0.013),
+    ]:
+        out[key + "v"], out[key + "f"] = film_mesh(key, g, h, stepped)
         meta["areas"][key] = round(g.area, 3)
+    if "reflow" in meta:
+        meta["areas"]["paste"] = round(meta["reflow"]["original_stencil_mm2"], 3)
     np.savez("films.npz", **out)
     Path("films.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), "utf8")
     print(

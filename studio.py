@@ -5,6 +5,7 @@ import math
 import os
 import queue
 import re
+import runpy
 import subprocess
 import sys
 import threading
@@ -17,13 +18,13 @@ from tkinter import filedialog, ttk
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE = ROOT / "samples" / "FOC_Pocket2"
-VERSION = "0.2.0"
+VERSION = "0.3.0.dev0"
 FIELDS = {
     "step": ("装配 STEP", "board.step", "*.step *.stp"),
     "gerber": ("制板 Gerber", "fab.zip", "*.zip"),
     "bom": ("物料 BOM", "bom.csv", "*.csv *.xlsx"),
     "cpl": ("坐标 CPL", "cpl.csv", "*.csv *.xlsx"),
-    "parts": ("可选顶标", "parts.json", "*.json"),
+    "parts": ("器件外观（可选）", "parts.json", "*.json"),
 }
 NAMES = ("基础", "增强", "精细")
 PALETTES = {
@@ -44,15 +45,7 @@ EDGE = "#293944"
 
 
 def ready():
-    try:
-        rec = json.loads((ROOT / ".atlas/ready.json").read_bytes())
-        return (
-            rec.get("version") == VERSION
-            and rec.get("step")
-            and all((ROOT / f".atlas/{k}/Scripts/python.exe").exists() for k in ("geo", "studio"))
-        )
-    except (OSError, ValueError, AttributeError):
-        return False
+    return runpy.run_path(str(ROOT / "install.py"))["current"](require_step=True)
 
 
 def preflight(paths):
@@ -62,19 +55,22 @@ def preflight(paths):
         return "缺装配 STEP，请导出带器件的立创专业版 STEP。"
     if "gerber" not in have:
         return "可用基础档 · 增强还需同版 Gerber ZIP（含钻孔）。"
-    missing = [k.upper() for k in ("bom","cpl") if k not in have]
+    missing = [k.upper() for k in ("bom", "cpl") if k not in have]
     if missing:
         return "可用增强档 · 精细还缺 " + "、".join(missing)
     return "精细档文件已齐 · 点「仅检查」核对板面、坐标和空贴。"
 
 
-def command(paths, idx, quality, palette, profile, device, out, check=False, side="bottom", az="", el=""):
+def command(
+    paths, idx, quality, palette, profile, device, out, check=False, side="bottom", az="", el=""
+):
     extra = ["--side", side]
-    for flag, raw, low, high in [("--azimuth",az,-360,360),("--elevation",el,10,90)]:
+    for flag, raw, low, high in [("--azimuth", az, -360, 360), ("--elevation", el, 10, 90)]:
         if raw.strip():
             try:
                 num = float(raw)
-                if not low <= num <= high: raise ValueError
+                if not low <= num <= high:
+                    raise ValueError
             except ValueError:
                 raise ValueError(f"{flag} 请输入 {low} 至 {high} 的角度")
             extra += [flag, str(num)]
@@ -180,7 +176,7 @@ def perform(args, notify):
 class Studio:
     def __init__(self, root):
         self.root = root
-        root.title("Atlas Render   /   0.2.0")
+        root.title(f"Atlas Render   /   {VERSION}")
         root.configure(bg=BG)
         root.minsize(924, 766)
         self.running = False
@@ -224,7 +220,9 @@ class Studio:
         top = tk.Frame(root, bg=BG)
         top.pack(fill="x", padx=24, pady=(14, 10))
         label(top, "ATLAS   /   RENDER", 14, MINT, True).pack(side="left")
-        label(top, "0.2.0     ·     Blender Cycles     /     本地渲染", 9, DIM).pack(side="right")
+        label(top, f"{VERSION}     ·     Blender Cycles     /     本地渲染", 9, DIM).pack(
+            side="right"
+        )
         body = tk.Frame(root, bg=BG)
         body.pack(fill="both", expand=True, padx=24)
         left = tk.Frame(body, bg=CARD)
@@ -275,8 +273,12 @@ class Studio:
             b = button(bar, "…", lambda key=k: self.pick(key))
             b.pack(side="right", padx=(5, 0))
             self.fields[k] = (entry, b)
-            entry.bind("<KeyRelease>", lambda _: self.detail.config(
-                text=preflight({k:v.get() for k,v in self.selected.items()})))
+            entry.bind(
+                "<KeyRelease>",
+                lambda _: self.detail.config(
+                    text=preflight({k: v.get() for k, v in self.selected.items()})
+                ),
+            )
         label(right, "02    摄影设置", 11, FG, True).pack(fill="x", pady=(12, 6))
         grid = tk.Frame(right, bg=BG)
         grid.pack(fill="x")
@@ -294,14 +296,22 @@ class Studio:
             box.current(0)
             box.grid(row=i // 2, column=2 * (i % 2) + 1, padx=(0, 12), ipady=3)
             self.options.append(box)
-        for i, (title, values) in enumerate([("板面", ["底面","顶面"]),("方位 °", ["", "0","45","90","180","-45"]),("仰角 °", ["","30","45","60","75","90"])]):
-            row, col = 2+i//2, 2*(i%2)
-            label(grid,title,9,DIM).grid(row=row,column=col,pady=4)
-            ctrl = ttk.Combobox(grid, values=values, width=12, state="readonly" if not i else "normal")
+        for i, (title, values) in enumerate(
+            [
+                ("板面", ["底面", "顶面"]),
+                ("方位 °", ["", "0", "45", "90", "180", "-45"]),
+                ("仰角 °", ["", "30", "45", "60", "75", "90"]),
+            ]
+        ):
+            row, col = 2 + i // 2, 2 * (i % 2)
+            label(grid, title, 9, DIM).grid(row=row, column=col, pady=4)
+            ctrl = ttk.Combobox(
+                grid, values=values, width=12, state="readonly" if not i else "normal"
+            )
             ctrl.current(0)
-            ctrl.grid(row=row,column=col+1,padx=(0,12),ipady=2)
+            ctrl.grid(row=row, column=col + 1, padx=(0, 12), ipady=2)
             self.options.append(ctrl)
-        label(grid, "留空沿用原机位", 9, DIM).grid(row=3,column=2,columnspan=2)
+        label(grid, "留空沿用原机位", 9, DIM).grid(row=3, column=2, columnspan=2)
         buttons = tk.Frame(right, bg=BG)
         buttons.pack(fill="x", pady=(14, 5))
         self.check = button(buttons, "仅检查", lambda: self.start(True))
@@ -381,7 +391,7 @@ class Studio:
         p = filedialog.askopenfilename(filetypes=[(FIELDS[k][0], FIELDS[k][2])])
         if p:
             self.selected[k].set(p)
-            self.detail.config(text=preflight({k:v.get() for k,v in self.selected.items()}))
+            self.detail.config(text=preflight({k: v.get() for k, v in self.selected.items()}))
             self.fields[k][0].xview_moveto(1)
 
     def show(self, path, caption):
@@ -415,11 +425,14 @@ class Studio:
                 PROFILES[opt[2]],
                 opt[3],
                 out,
-                check, "top" if opt[4]=="顶面" else "bottom", opt[5], opt[6],
+                check,
+                "top" if opt[4] == "顶面" else "bottom",
+                opt[5],
+                opt[6],
             )
         except ValueError as e:
             self.status.config(text=str(e), fg="#ffad82")
-            self.detail.config(text=preflight({k:v.get() for k,v in self.selected.items()}))
+            self.detail.config(text=preflight({k: v.get() for k, v in self.selected.items()}))
             return
         self.running = True
         self.starttime = time.monotonic()
@@ -479,10 +492,17 @@ class Studio:
                     alerts = list(receipt.get("notes", []))
                     if receipt.get("excluded"):
                         alerts.append("已排除 " + ", ".join(receipt["excluded"]))
+                    summary = str(v)
+                    if receipt.get("mode") == "fine" and receipt.get("reflow"):
+                        r = receipt["reflow"]
+                        summary = (
+                            f"立体焊点覆盖 {len(r['joints_by_ref'])}/{receipt['references']} 个器件"
+                            f" · {r['joint_count']} 个开口 · 空贴露金 {sum(r['bare_dnp'].values())} 处"
+                        )
                     self.detail.config(
                         text=(" · ".join(alerts)[:135] + "（详见 manifest.json）")
                         if alerts
-                        else str(v)
+                        else summary
                     )
         if self.running:
             elapsed = int(time.monotonic() - self.starttime)

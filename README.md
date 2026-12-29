@@ -1,6 +1,6 @@
 # Atlas Render
 
-**中文** · [English](README.en.md)　|　Windows x64 · Python 3.11 · 0.2.0
+**中文** · [English](README.en.md)　|　Windows x64 · Python 3.11 · 0.3.0.dev0 开发版
 
 用嘉立创 EDA 专业版导出的装配 STEP，在本机生成 PCB 产品图和可编辑的 Blender 场景。如果还有同版 Gerber 和贴装资料，就能进一步还原走线、丝印和焊点。
 
@@ -8,7 +8,7 @@
 <a href="docs/images/showcase/knob.png"><img src="docs/images/showcase/knob.jpg" width="22%" alt="力反馈旋钮"></a><a href="docs/images/showcase/assembly.png"><img src="docs/images/showcase/assembly.jpg" width="22%" alt="底部装配"></a><a href="docs/images/showcase/bottom.png"><img src="docs/images/showcase/bottom.jpg" width="27%" alt="PCB 底面"></a><a href="docs/images/showcase/top.png"><img src="docs/images/showcase/top.jpg" width="27%" alt="PCB 顶面"></a>
 </p>
 
-<p align="center"><sub>FOC_Pocket2 · 旋钮整机、底部装配、PCB 底面与顶面。点击查看原图。</sub></p>
+<p align="center"><sub>FOC_Pocket2 设计展示 · 旋钮、底部装配、PCB 底面和顶面。点击查看原图。</sub></p>
 
 [一分钟上手视频（无声）](docs/quickstart.mp4) · [只有 Gerber，没有 STEP？](docs/gerber.zh.md) · [离线安装](docs/TESTING.md)
 
@@ -22,13 +22,17 @@
 
 ## 三种模式有什么区别？
 
-下面三张图使用相同的底面机位和灯光。先看尾板上的丝印，再放大芯片周围的引脚和焊点。
+三张图取自同一份装配 STEP，底面机位和灯光相同。先看尾板的丝印，再放大精细图里的 J2 引脚、Y2 金属盖和 R7 的两个空焊盘。首屏展示的是设计过程中的作品，下方三张图可以用随附文件重渲。
 
 | 基础 | 增强 | 精细 |
 |:---:|:---:|:---:|
-| [![FOC_Pocket2 · basic](docs/images/pocket2/basic.png)](docs/images/pocket2/basic.png) | [![FOC_Pocket2 · enhanced](docs/images/pocket2/enhanced.png)](docs/images/pocket2/enhanced.png) | [![FOC_Pocket2 · fine](docs/images/pocket2/fine.png)](docs/images/pocket2/fine.png) |
-| 装配 STEP | 再加 Gerber ZIP（含钻孔） | 再加 BOM、CPL，可选顶标 JSON |
-| 看板形、插座方向和器件外形 | 还原铜纹、阻焊开窗和丝印 | 核对位号与空贴，细化封装材质和焊点 |
+| [![FOC_Pocket2 · basic](docs/images/pocket2/basic.png)](docs/images/pocket2/basic.png) | [![FOC_Pocket2 · enhanced](docs/images/pocket2/enhanced.png)](docs/images/pocket2/enhanced.png) | [![FOC_Pocket2 · fine](docs/images/pocket2/fine.png)](docs/images/pocket2/fine-2880.png) |
+| 装配 STEP | 再加 Gerber ZIP（含钻孔） | 再加 BOM、CPL，可选器件外观 JSON |
+| 看板形、插座方向和器件外形 | 还原铜纹、阻焊开窗和丝印 | 核对装配，按引脚、钢网和露铜范围生成立体焊点 |
+
+[查看精细模式原图 · 2880 × 2160](docs/images/pocket2/fine-2880.png)　·　[设置器件外观](docs/STEP-MODES.md#器件外观)
+
+精细模式将 STEP 里的端头和引脚与钢网、铜面配对。匹配成功的器件会增加端头包覆、焊锡曲面等细节，原始网格保留在 Blender 的隐藏集合里。只用 STEP、Gerber、BOM 和 CPL 也可以出图，省略 `--parts` 时不会添加样板里的顶标。
 
 ## 换成自己的 PCB
 
