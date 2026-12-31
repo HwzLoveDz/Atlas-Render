@@ -72,6 +72,12 @@ Run tests with the installed geometry interpreter and isolated mode. The geometr
 
 出图后手工查看俯视、斜视和特写。分享前复核板名、位号、丝印、模型使用范围与本地日志。项目不会主动上传设计数据。
 
+## 焊点试片 / Solder coupon
+
+参见[无走线试片和故障对照](SOLDER.md)。用 STEP 解释器生成器件、Gerber 和装配表，再用 Studio 解释器打开实际保存的场景。检查每处贴片焊点与金属脚、锡层的相交关系，以及插脚、孔环、盘中孔和空贴对照。它独立于下方的原生装配回归。
+
+The [visual solder test](SOLDER.md#english) uses synthetic parts and no traces. Its scene verifier checks actual mesh intersections, not just joint counts.
+
 ## 原生装配回归
 
 按首页 PowerShell 示例中前三条底面 STEP 命令依次追加 `--out renders/basic`、`--out renders/enhanced`、`--out renders/fine`，保留样板的 BOM 参数。然后执行下列命令，重开三个场景。脚本检查相机、板面、孔壁、输入哈希与分享包，并从增强和精细场景向 R7 的两处焊盘投射射线，确认只有露铜面，R24 仍有焊料。精细场景还会逐一检查 143 个板上焊点是否接触所属器件的金属面（网格检查容差 0.00025 mm），并核对晶振盖、标字方向、保留的原始网格、立体方向凹点、端子分色与 170 个过孔的阻焊覆盖。数值仅适用于随附样板。

@@ -14,7 +14,7 @@
 
 ## 运行 ARC 36
 
-V0.2.0 面向 **Windows x64 和 64 位 CPython 3.11**。解压到一个本地短路径，双击 **Demo.cmd**。首次运行会安装依赖，然后输出正面斜视、俯视和 J1 特写。根据终端提示打开结果目录里的 `index.html`，无需网页服务。
+在 **Windows x64 和 64 位 CPython 3.11** 上，将项目解压到本地短路径。运行 `.\Install.cmd`，再执行 `.\atlas.cmd demo --side top`，生成正面斜视、俯视和 J1 特写。根据终端提示打开结果目录里的 `index.html`，无需网页服务。
 
 也可以使用 PowerShell 一次看完正、反面和裸板。
 

@@ -14,7 +14,7 @@ All three images are native renders of [ARC 36](../atlas_render/examples/arc36) 
 
 ## Run ARC 36
 
-V0.2.0 targets **Windows x64 with 64-bit CPython 3.11**. Extract the project to a short local path and double-click **Demo.cmd**. The first run installs the dependencies, then renders the top hero, plan view and J1 close-up. Open the printed `index.html` path directly from disk. No web server is needed.
+On **Windows x64 with 64-bit CPython 3.11**, extract the project to a short local path. Run `.\Install.cmd` followed by `.\atlas.cmd demo --side top` for the top hero, plan view and J1 close-up. Open the printed `index.html` path directly from disk. No web server is needed.
 
 For a collection with both faces and the bare PCB, use PowerShell.
 

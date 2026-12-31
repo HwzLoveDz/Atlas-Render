@@ -3,6 +3,7 @@
 from collections import defaultdict
 import re
 from . import catalog
+from .mark_layout import CRYSTAL
 from .markings import CODES, PHOTOS, text_for
 
 
@@ -51,6 +52,12 @@ def plan(parts, population, setting, data=None, profiles=None):
     styles = {} if not data else {k: dict(v) for k, v in data.get("print_style", {}).items()}
     output = dict(setting=setting, marks=marks, styles=styles, items={}, catalog={}, images=0)
     if setting == "source":
+        # Only the explicitly labelled bodies need the same donor legend cleanup.
+        for ref in marks:
+            package = population.get(ref.upper(), {}).get("package", "")
+            kind = family(ref, package)
+            if kind in ("chip", "resistor"):
+                output["items"][ref] = dict(family=kind, package=package, basis="parts-file")
         return output
     grouped = defaultdict(list)
     for p in parts:
@@ -81,6 +88,8 @@ def plan(parts, population, setting, data=None, profiles=None):
                     family=kind, package=model["package"], basis="step-geometry"
                 )
             continue
+        if data and re.fullmatch(r"Y\d+", ref.upper()) and model.get("mpn", "").upper() == CRYSTAL:
+            kind = "crystal"
         if kind == "other" and ref not in marks and not model.get("marking"):
             continue
         dx, dy = [max(p["hi"][i] for p in group) - min(p["lo"][i] for p in group) for i in [0, 1]]
@@ -106,7 +115,9 @@ def plan(parts, population, setting, data=None, profiles=None):
     pairs = [p[3] for p in sorted((p for p in pending if p[3]), key=priority)]
     if pairs and setting == "auto":
         count = len({sku for sku, _ in pairs})
-        print(f"按公开 C 编号核对 {count} 种物料（可用 --offline 关闭）", flush=True)
+        print(
+            f"联网查询 · 优先用缓存，按公开编号核对 {count} 种物料（--offline 仅用本地）", flush=True
+        )
     records = catalog.lookup(pairs, setting == "offline")
     output["catalog"] = {f"{k[0]} {k[1]}": v for k, v in records.items()}
     output["images"] = len({sku for (sku, _), d in records.items() if d.get("photo_hash")})

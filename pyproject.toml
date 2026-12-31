@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "atlas-render"
-version = "0.3.0.dev0"
+version = "0.3.0"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 description = "Local PCB renders from STEP assemblies, Gerber and placement data with Blender Cycles"

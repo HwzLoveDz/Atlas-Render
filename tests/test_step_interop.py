@@ -188,6 +188,57 @@ class FabricationFiles(unittest.TestCase):
             np.testing.assert_allclose(vias, [[1, 2, 0.2]])
             np.testing.assert_allclose(pth, [[1, 3, 0.2]])
 
+    def test_nonplated_metadata_vetoes_both_vias_and_terminals(self):
+        from atlas_render.step_studio.layers import drill
+
+        cases = (
+            ("board-NON-PTH.drl", ""),
+            ("NPTH-Via.drl", ";TYPE=PLATED"),
+            ("depth.drl", ""),
+            ("board-PTH.drl", "; #@! TF.FileFunction,NonPlated,1,2,NPTH"),
+            ("board-VIA.drl", "; #@! TF.FileFunction,NonPlated,1,2,NPTH"),
+            ("board-VIA.drl", "; #@! TA.AperFunction,NonPlated,1,2,ViaDrill"),
+            ("board-VIA.drl", ";TYPE=NON_PLATED\n; #@! TA.AperFunction,ViaDrill"),
+            ("board-PTH.drl", "; #@! TA.AperFunction,Plated,1,2,MechanicalDrill"),
+        )
+        for filename, attr in cases:
+            with self.subTest(filename=filename, attr=attr), ZipFile(io.BytesIO(), "w") as z:
+                z.writestr(filename, f"M48\nMETRIC\n{attr}\nT1C0.3\n%\nT1\nX1.0Y2.0\nM30")
+                holes, vias, pth, slots = drill(z)
+                self.assertGreater(holes.area, 0)
+                self.assertTrue(slots.is_empty)
+                self.assertEqual((vias, pth), ([], []))
+
+    def test_plating_attribute_scope_and_mixed_tool_roles(self):
+        from atlas_render.step_studio.layers import drill
+
+        with ZipFile(io.BytesIO(), "w") as z:
+            z.writestr(
+                "example.drl",
+                "M48\nMETRIC\n; #@! TF.FileFunction,Plated,1,2,PTH\n"
+                "; #@! TA.AperFunction,ViaDrill\nT1C0.2\n"
+                "; #@! TA.AperFunction,NonPlated,1,2,ComponentDrill\nT2C1.1\nT3C0.8\n"
+                "%\nT1\nX1.0Y1.0\nT2\nX2.0Y1.0\nT3\nX3.0Y1.0\nM30",
+            )
+            holes, vias, pth, _ = drill(z)
+            self.assertEqual(len(holes.geoms), 3)
+            self.assertEqual(vias, [(1, 1, 0.2)])
+            self.assertEqual(pth, [(3, 1, 0.8)])
+
+    def test_type_sections_apply_to_their_own_tools_and_hits(self):
+        from atlas_render.step_studio.layers import drill
+
+        with ZipFile(io.BytesIO(), "w") as z:
+            z.writestr(
+                "mixed.drl",
+                "M48\nMETRIC\n;TYPE=PLATED\nT1C0.7\n;TYPE=NON_PLATED\nT2C0.8\n"
+                "%\nT1\nX1.0Y1.0\nT2\nX2.0Y1.0\nT1\n;TYPE=NON_PLATED\nX3.0Y1.0\nM30",
+            )
+            holes, vias, pth, _ = drill(z)
+            self.assertEqual(len(holes.geoms), 3)
+            self.assertEqual(vias, [])
+            self.assertEqual(pth, [(1, 1, 0.7)])
+
     def test_decimal_inch_tools_and_attribute_scope(self):
         from atlas_render.step_studio.layers import drill
 

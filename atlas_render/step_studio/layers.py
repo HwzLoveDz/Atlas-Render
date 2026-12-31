@@ -44,7 +44,7 @@ def drill_number(raw, factor, fmt, zeros):
     return (-1 if raw.startswith("-") else 1) * int(digits) * factor / (10**m)
 
 
-def drill(z):
+def drill(z, *, conflicts=None):
     slots = []
     holes = []
     v = []
@@ -67,29 +67,47 @@ def drill(z):
             raise ValueError("钻孔文件中存在多种 FILE_FORMAT 或省零设置")
         fmt = tuple(map(int, formats.pop())) if formats else None
         zeros = next(iter(modes), None)
-        # A dedicated via file is also PLATED. That generic header must
-        # not erase the more specific hole function exported by EasyEDA.
-        via_file = bool(re.search(r"(?:^|[^A-Z0-9])VIAS?(?=$|[^A-Z0-9])", name))
-        kind = "via" if via_file else "pth" if "PTH" in name and "NPTH" not in name else "other"
+        # Non-plated drills still cut the substrate, but cannot take solder
+        # or a copper cap. Match whole role tokens, never e.g. "depth.drl".
+        roles = re.findall(r"(?<![A-Z0-9])(VIAS?|PTH)(?![A-Z0-9])", name)
+        via_file = bool(roles and roles[-1].startswith("VIA"))
+        functions = re.findall(r"^[ \t]*;[^\r\n]*?TF\.FILEFUNCTION,\s*([A-Z_-]+)", text, re.M)
+        blocked = bool(
+            re.search(r"(?<![A-Z0-9])(?:NPTH|NON[\s_-]*(?:PTH|PLATED))(?![A-Z0-9])", name)
+            or any(f in ("NONPLATED", "NON_PLATED", "NON-PLATED", "NPTH") for f in functions)
+        )
+        plated = "via" if via_file else "pth"
+        nonplated = blocked
+        kind = plated if not blocked and (roles or "PLATED" in functions) else "other"
         tool_types = {}
         tools = {}
         pending = kind
         x = y = None
+        # Header TYPE records scope tool definitions. Only a TYPE record in
+        # the coordinate section may further restrict hits on a selected tool.
+        in_body = suppress_hits = False
         for row in text.splitlines():
             l = row.strip()
-            if l.startswith(";TYPE="):
-                kind = ("via" if via_file else "pth") if l == ";TYPE=PLATED" else "other"
+            if l in ("%", "M95"):
+                in_body = True
+            if header := re.match(r";\s*TYPE\s*=\s*(.*)", l):
+                nonplated = blocked or header[1].strip() != "PLATED"
+                if in_body:
+                    suppress_hits = nonplated
+                kind = "other" if nonplated else plated
                 pending = kind
             if "TA.APERFUNCTION," in l:
-                pending = (
-                    "via"
-                    if "VIADRILL" in l
-                    else "other"
-                    if "NONPLATED" in l
-                    else "pth"
-                    if ",PLATED," in l
-                    else kind
-                )
+                attr = re.sub(r"[ _-]", "", l.split("TA.APERFUNCTION,", 1)[1])
+                if nonplated or any(k in attr for k in ("NONPLATED", "NPTH", "MECHANICALDRILL")):
+                    pending = "other"
+                elif "VIADRILL" in attr:
+                    pending = "via"
+                elif "COMPONENTDRILL" in attr:
+                    pending = "pth" if "PLATED" in attr or kind == "pth" else "other"
+                elif "PLATED" in attr:
+                    pending = plated
+                else:
+                    pending = kind
             if definition := re.fullmatch(r"T(\d+)(?:[FS]\d+)*C(\d*\.\d+)(?:[FS]\d+)*", l):
                 key = int(definition[1])
                 if key in tools:
@@ -98,12 +116,14 @@ def drill(z):
                 tool_types[key] = pending
                 pending = kind
             elif re.fullmatch(r"T\d+", l):
+                in_body = True
                 tool = int(l[1:])
                 d = tools.get(tool)
-                hole_type = tool_types.get(tool, kind)
+                selected_kind = tool_types.get(tool, kind)
             if re.match(r"(?:G0?[123]|M15|M16|G0?0[XY])", l):
                 raise ValueError("钻槽请导出 G85，暂不支持路径指令 " + name)
             if l.startswith(("X", "Y")):
+                hole_type = "other" if suppress_hits or d is None else selected_kind
                 if d is None or d <= 0:
                     raise ValueError("钻孔坐标缺少有效刀具 " + name)
                 hit = re.fullmatch(
@@ -132,6 +152,13 @@ def drill(z):
                     v.append((x, y, d))
                 elif hole_type == "pth":
                     pth.append((x, y, d))
+    if conflicts is not None and holes and (v or pth):
+        # Overlapping round drills can be listed twice with contradictory
+        # functions, or a slot can cross a nominal via. Do not fill either.
+        index = sh.STRtree(holes)
+        for x, y, d in v + pth:
+            if len(index.query(Point(x, y), predicate="dwithin", distance=d * 0.5 - 1e-6)) > 1:
+                conflicts.add((x, y, d))
     return sh.union_all(holes), v, pth, sh.union_all(slots)
 
 
@@ -334,10 +361,14 @@ def convert():
         err = max(abs(x - y) for x, y in zip(outline.bounds, body.bounds))
         if err > 0.08:
             raise ValueError(f"板框中心线和 STEP 边界偏差 {err} mm")
-        drills, via, pth, slots = drill(z)
+        conflicts = set()
+        drills, via, pth, slots = drill(z, conflicts=conflicts)
         if top:
             drills = orient(drills)
             via, pth = ([(-x, y, d) for x, y, d in rows] for rows in (via, pth))
+            conflicts = {(-x, y, d) for x, y, d in conflicts}
+        if conflicts:
+            pth = [row for row in pth if row not in conflicts]
         layers = ("GTL", "GTS", "GTP", "GTO") if top else ("GBL", "GBS", "GBP", "GBO")
         gb, opening, paste, silk = [orient(geo(z, t)) for t in layers]
     meta.update(
@@ -349,9 +380,35 @@ def convert():
     )
     valid = body.difference(drills)
     pads = gb.intersection(opening).intersection(valid)
+    from process import resolve
+
+    spec = json.loads(Path("tables.json").read_bytes()) if Path("tables.json").exists() else {}
+    finish_plan = resolve(
+        spec.get("process", {}), via, top, outline, gb, opening, pads, conflicts=conflicts
+    )
+    if spec and via:
+        treatments = {tuple(ev["xy_mm"]): ev["finish"] for ev in finish_plan["events"]}
+        meta["via_in_pad"] = []
+        sh.prepare(paste)
+        sh.prepare(opening)
+        for x, y, d in via:
+            if sh.contains_xy(paste, x, y) and sh.contains_xy(opening, x, y):
+                pt = (-x if top else x, y)
+                meta["via_in_pad"].append(
+                    dict(xy_mm=pt, diameter_mm=d, finish=treatments.get(pt, "auto"))
+                )
     pb = sh.get_parts(paste)
     meta["pads"] = [list(g.bounds) for g in pb if g.area > 0.001]
-    ratio, raw_ratio, excluded = coverage(paste, pads, orient(slots))
+    slot_mask = orient(slots)
+    ratio, raw_ratio, excluded = coverage(paste, pads, slot_mask)
+    if finish_plan["events"]:
+        meta["via_finishes"] = finish_plan["events"]
+        meta["original_paste_overlap"] = round(ratio, 5)
+        pads = finish_plan["pads"]
+        ratio = coverage(paste, pads, slot_mask)[0]
+        plugs = finish_plan["plug"]
+        if not plugs.is_empty:
+            out["plugv"], out["plugf"] = film_mesh("copper", plugs, 0.011, True)
     meta.update(
         paste_coverage=round(ratio, 5),
         raw_overlap=round(raw_ratio, 5),
@@ -361,9 +418,7 @@ def convert():
         raise ValueError(
             f"锡膏与开窗内铜面重合率 {meta['paste_coverage']:.2%}，要求至少 95%。请核查钢网、孔位、板面和版次"
         )
-    spec = {}
-    if Path("tables.json").exists():
-        spec = json.loads(Path("tables.json").read_bytes())
+    if spec:
         bom, cpl = spec["bom"], spec["cpl"]
         refs = {}
         dnps = sorted(
@@ -383,21 +438,31 @@ def convert():
                 mpn=b["mpn"],
                 package=b["package"],
                 xy=xy.tolist(),
-                deg=float(c["deg"]) * (-1 if top else 1),
+                deg=float(c["deg"]) * (-1 if top else 1) if c["deg"] is not None else None,
                 offset=round(dev, 4),
             )
         meta.update(refs=refs, dnp=dnps, marks=spec["marks"], print_style=spec.get("print_style", {}))
         meta["warm_contacts"] = spec.get("warm_contacts", [])
     visual_paste = pads.intersection(paste)
     if spec or desc.get("unpopulated"):
-        bodies = []
+        bodies, through_joints = [], []
         visual_paste, joints, lifts, report = finish(
-            pads, paste, meta, desc, a, spec, matte, bodies=bodies, silk=silk
+            pads,
+            paste,
+            meta,
+            desc,
+            a,
+            spec,
+            matte,
+            bodies=bodies,
+            silk=silk,
+            through_joints=through_joints,
         )
         meta["reflow"] = report
         if spec:
             Path("reflow.json").write_text(
-                json.dumps(dict(joints=joints, lifts=lifts, bodies=bodies)), "utf8"
+                json.dumps(dict(joints=joints, lifts=lifts, bodies=bodies, through=through_joints)),
+                "utf8",
             )
     stepped = bool(spec)
     if stepped:
@@ -406,7 +471,16 @@ def convert():
             meta["substrate"] = board
             meta["drill_walls"] = via
             valid = outline.difference(drills)
-    meta["via_mask"] = via_relief(out, via, opening, outline, fine=stepped)
+    meta["via_mask"] = via_relief(
+        out, finish_plan["relief"], finish_plan["mask"], outline, fine=stepped
+    )
+    if not finish_plan["caps"].is_empty:
+        valid = valid.union(finish_plan["caps"])
+        gb = gb.union(finish_plan["caps"])
+    for event in finish_plan["events"]:
+        if event["finish"] in ("ink-plugged", "copper-capped"):
+            key = event["finish"]
+            meta["via_mask"][key] = meta["via_mask"].get(key, 0) + 1
     legend = silk.intersection(valid).difference(opening)
     if stepped:
         meta["barrels"] = [
@@ -419,6 +493,10 @@ def convert():
         if via:
             caps = sh.union_all([Point(x, y).buffer(d * 0.51) for x, y, d in via])
             legend = silk.intersection(valid.union(caps).intersection(outline)).difference(opening)
+        if spec.get("auto_indices"):
+            from mark_layout import square_centres
+
+            meta["legend_squares"] = square_centres(legend)
     for key, g, h in [
         ("copper", gb.difference(opening).intersection(valid), 0.011 if stepped else 0.004),
         ("gold", pads, 0.021 if stepped else 0.007),

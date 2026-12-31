@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Atlas Render · Studio</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#101417;--text:#f2f5f5;--dim:#a5afb4;--divider:#2c3439;--accent:#95f2d4;--mono:'Cascadia Code','SFMono-Regular',Consolas,monospace;font:15px/1.55 'Segoe UI Variable',system-ui,'Microsoft YaHei UI',sans-serif;color:var(--text);background:var(--bg)}
+body{margin:0} button,a{color:inherit;outline-offset:4px}button{font:inherit;cursor:pointer;border:0;background:none;padding:0}a{text-decoration:none}
+button:hover,a:hover{color:var(--accent)}:focus-visible{outline:2px solid var(--accent)}[hidden]{display:none!important}
+.shell{max-width:1990px;padding:0 clamp(18px,3vw,54px);margin:auto}
+header,.line,.bar,.row,.picbar,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:17px 0;border-bottom:1px solid var(--divider);margin-bottom:24px}
+.brand{display:flex;align-items:center;gap:11px;font-size:20px;letter-spacing:-.6px;font-weight:620}
+.brand svg{color:var(--accent);width:36px;height:36px}
+.version,.minor,.counter,.kicker,.roll,.stat strong,.sum,.micro{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.version{font-size:12px;letter-spacing:.2px;font-weight:400;color:var(--dim);padding-top:4px}
+.minor,.kicker,.micro,footer{color:var(--dim);font-size:12px}
+.kicker{letter-spacing:2px;font-weight:500;color:var(--accent)}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(278px,23vw,360px);gap:clamp(22px,3vw,48px);align-items:start}
+.stage{min-width:0}
+#photo{display:block;position:relative;background:#1c2226;overflow:hidden;border-radius:9px;cursor:zoom-in;margin:0 auto;width:100%;height:min(70vh,calc((100vw - clamp(278px,23vw,360px) - 10vw)*.75));min-height:235px}
+#pic{object-fit:contain;width:100%;height:100%;display:block;user-select:none}
+#stub{display:grid;place-items:center;min-height:210px;height:100%;background:#182023;color:var(--dim)}
+.picbar{padding:14px 0;min-height:52px;flex-wrap:wrap;font-size:14px}
+.counter{color:var(--accent);font-size:13px;letter-spacing:.3px}
+#name{font-weight:600}
+.new{color:var(--dim);font-size:13px;border-bottom:1px dotted #5d7075}
+.icon{display:grid;place-items:center;width:32px;height:32px;font-size:21px;line-height:1;border:1px solid #394146;border-radius:50%}
+.icon:hover{border-color:var(--accent)}
+#reel{display:flex;gap:12px;overflow-x:auto;scrollbar-color:#43575f transparent;scrollbar-width:thin;padding:3px 3px 9px;margin:0 -3px}
+#reel button{flex:none;width:clamp(86px,7.1vw,132px);text-align:left;display:grid;gap:6px;font-size:12px;color:var(--dim)}
+#reel img,.blank{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;opacity:.72;transition:opacity .12s;border-radius:5px;background:#222a30}
+#reel button:hover img,#reel button[aria-pressed=true] img{opacity:1}
+#reel button[aria-pressed=true] :first-child{outline:2px solid var(--accent);outline-offset:1px}
+#reel button[aria-pressed=true]{color:var(--accent)}
+#reel span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+aside{min-width:0;padding-top:7px;overflow-wrap:anywhere}
+h1{font-size:clamp(23px,1.93vw,36px);font-weight:600;line-height:1.2;margin:12px 0 9px;letter-spacing:-.6px}
+#face{margin:0 0 16px;font-size:15px;color:var(--dim)}
+#dims{font:14px/1.5 var(--mono);color:#d9e3e7;margin:0}
+.section{border-top:1px solid var(--divider);padding:17px 0 16px}
+.section:first-of-type{margin-top:20px}
+h2{font-size:14px;font-weight:600;letter-spacing:.35px;margin:0 0 11px}
+.stats{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin:0 0 13px}
+.stat{display:grid;gap:1px}
+.stat strong{font-weight:400;color:#f4fafc;font-size:24px}
+.stat small{color:var(--dim);font-size:12px}
+dl{margin:0;display:grid;gap:7px;font-size:13px}
+.line{align-items:baseline}dt{color:var(--dim)}dd{margin:0;text-align:right;font:13px/1.5 var(--mono);max-width:65%}
+#links{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:13px;color:#c8e8e5}
+#links a,.new{display:inline-flex;gap:5px;align-items:baseline}
+#links a:after,.new:after{content:'↗';color:#80b09f}
+#alert{font-size:13px;color:#ffd48f;margin-bottom:12px;white-space:pre-line;overflow-wrap:anywhere}
+#notes{font-size:13px;color:var(--dim);margin:0;white-space:pre-line}
+footer{padding:15px 0 23px;margin-top:20px;border-top:1px solid var(--divider);flex-wrap:wrap}
+#zoom{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:none;padding:0;background:#0c1114;overflow:auto;overscroll-behavior:contain}
+#zoom img{cursor:zoom-out;display:block;max-width:none;margin:auto}
+#zoom button{position:fixed;top:14px;right:22px;background:#111b;font-size:28px;width:48px;height:48px}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:900px){
+main{grid-template-columns:minmax(0,1fr);gap:16px}
+header{padding:12px 0;margin-bottom:16px}.brand{font-size:17px}.brand svg{width:30px}
+#photo{height:auto;aspect-ratio:4/3;min-height:0}
+aside{display:grid;grid-template-columns:1fr 1fr;gap:16px}#titleblock,.section:last-child{grid-column:1/-1}
+.section:first-of-type{margin-top:0}.section{padding:12px 0}.stat strong{font-size:21px}
+#face{margin-bottom:7px}}
+@media(max-width:580px){aside{display:block}.section:first-of-type{margin-top:16px}.version{display:none}#picInfo{display:none}.row{gap:9px}.picbar .icon{width:29px;height:29px}.picbar{gap:6px}.new{font-size:12px}.micro{font-size:11px}h1{margin-top:6px}.minor{font-size:11px}#reel{gap:10px}header .minor{display:none}}
+#lookup{--ink:#9cf4d5;margin:0 0 14px;position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:14px;align-items:center;padding:15px 19px 16px;background:#142927;border:1px solid #30534b;border-radius:9px;color:#edf8f5}
+#lookup .mark{align-self:start;display:block;width:26px;height:26px;color:var(--ink);margin-top:0}
+#lookup h2{font-size:17px;line-height:24px;font-weight:640;letter-spacing:.08px;margin:0}
+#lookup p{color:#c0d6d0;font-size:14px;line-height:21px;margin:4px 0 0}
+#lookup b{color:var(--ink);font-weight:600;white-space:nowrap}
+#how{align-items:center;display:inline-flex;gap:7px;min-height:38px;padding:0 11px 0 13px;border:1px solid #477369;border-radius:6px;color:var(--ink);font-size:13.5px;font-weight:540;white-space:nowrap}
+#how:is(:focus-visible,:hover,[aria-expanded="true"]){background:#204039;border-color:#75b5a4;color:#cbffef}
+#how svg{width:15px;height:15px}
+#how[aria-expanded="true"] svg{transform:rotate(180deg)}
+#lookup #directions{grid-column:2/-1;padding-top:10px;border-top:1px solid #31524a;margin-top:13px}
+#directions p:first-child{margin:0}
+#directions strong{color:#f0faf7}
+#directions code{font:13px var(--mono);padding:.08em .28em;background:#101e1d;border-radius:3px;white-space:nowrap}
+@media(max-width:1100px) and (min-width:901px), (max-width:760px){#lookup{gap:10px;padding:13px 14px;grid-template-columns:23px minmax(0,1fr) auto}#lookup .mark{width:22px;height:22px}#lookup h2{font-size:16px}#lookup p{font-size:13.5px}}
+@media(max-width:600px){#lookup{grid-template-columns:21px minmax(0,1fr);gap:7px 10px;padding:14px 14px 10px;margin-bottom:12px}#lookup .mark{width:21px;height:21px}#lookup h2{font-size:16px}#how{grid-column:2/3;justify-self:start;min-height:34px;padding:0;border:0;font-size:14px}#lookup #directions{margin-top:1px;grid-column:1/-1;padding-bottom:5px}#lookup p{margin-top:6px;line-height:1.6}}
+#lookupTitle span{display:inline-block}#directions p:nth-child(3){margin-top:12px}#lookupText b{margin:0 .16em}#lookupTitle{text-wrap:balance}#lookupText{text-wrap:pretty}
+#sources{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
+#sources summary{color:var(--accent);cursor:pointer;line-height:24px}
+#sources p{color:var(--dim,#b7c8d0);margin:8px 0;font-size:13px;line-height:1.55}
+#sources article{margin-top:10px}
+#sources article strong{font:600 12.5px/1.6 var(--mono)}
+#sources article div{display:flex;flex-wrap:wrap;gap:2px 14px;padding-top:2px}
+#sources article a{font-size:13px;line-height:24px}
+#inspectLaunch{width:100%;margin:5px 0 3px;display:flex;align-items:center;justify-content:space-between;padding:10px 12px;gap:10px;border:1px solid #31584c;border-radius:7px;background:#142621;color:#a2f3d8;font-size:14px;font-weight:600;line-height:1.4;cursor:pointer}
+#inspectLaunch.warn{background:#282116;border-color:#685334;color:#ffd599}
+#evidence{margin:0 0 14px;color:#ffe0ac;background:#282118;border:1px solid #655237;border-radius:8px;padding:13px 16px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+#locate{padding:0;width:min(1000px,96vw);max-width:none;max-height:95dvh;color:var(--fg,#f1f6f5);background:#11191d;border:1px solid #39535a;border-radius:10px}
+#locate::backdrop{background:#030709ce}
+#locate .tools{display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:13px}
+#locate select,#locate button{color:#d9ece7;border:1px solid #405054;background:#162327;border-radius:6px;min-height:36px;cursor:pointer;font:inherit;font-size:14px;min-width:0;padding:4px 10px;max-width:100%}
+#entry{flex:1 1 240px}
+#loupe{position:relative;width:100%;height:clamp(150px,55dvh,580px);overflow:hidden;background:#0b1013}
+#detailPhoto{position:absolute;max-width:none;top:50%;left:50%;pointer-events:none}
+#loupe::after{content:"";height:82px;width:82px;border-radius:50%;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid #a4ffe2;box-shadow:0 0 0 1px #11211ecc,0 0 0 2000px #0002;pointer-events:none}
+#loupe.clear::after{display:none}
+#located{font:13px/1.5 var(--mono);color:var(--accent);overflow-wrap:anywhere}
+#position{font:12px/1.4 var(--mono);color:var(--dim)}
+#locate p{font-size:13px;color:#afc2c7;margin:0;padding:0 14px 13px;overflow-wrap:anywhere}
+#locate button:hover,#inspectLaunch:hover{border-color:#92f5d3}
+@media(max-width:600px){#locate .tools{gap:6px;padding:10px}#entry{order:3;flex:1 1 100%}#loupe{height:44dvh}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header><div class="brand"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.7" d="m3 32 15-25q2-3 4 0l15 25m-25-13h15"/><circle cx="20" cy="29" r="2.9" fill="currentColor"/></svg>Atlas Render <span class="version">v0.3.0</span></div>
+<div class="row"><span class="minor">PCB &nbsp; / &nbsp; CYCLES</span><button id="lang">EN</button></div></header>
+<main>
+<section class="stage">
+<section id="lookup" hidden aria-labelledby="lookupTitle">
+<svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M9.5 4.7A7 7 0 0 1 19 11.3a4.15 4.15 0 0 1 2.5 6.25M6.65 7A6.9 6.9 0 0 0 5 10a4.6 4.6 0 0 0 .65 9.15H18"/></svg>
+<div><h2 id="lookupTitle"></h2><p id="lookupText"></p></div>
+<button type="button" aria-expanded="false" aria-controls="directions" id="how"><span id="howText"></span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg></button>
+<div id="directions" hidden></div>
+</section>
+<div id="evidence" hidden></div>
+<button id="photo"><img id="pic" alt=""><span id="stub" hidden></span></button>
+<div class="picbar"><div class="row" aria-live="polite"><span class="counter" id="counter"></span><span id="name"></span><span id="picInfo" class="minor"></span></div>
+<div class="row"><a class="new" id="full" target="_blank" rel="noopener"></a><button id="prev" class="icon">←</button><button id="next" class="icon">→</button></div></div>
+<nav id="reel"></nav>
+</section>
+<aside>
+<div id="titleblock"><div class="kicker" id="badge"></div><h1 id="board"></h1><p id="face"></p><p id="dims"></p></div>
+<section class="section"><h2 id="assembly"></h2><div class="stats" id="stats"></div><dl id="population"></dl><button id="inspectLaunch" type="button" aria-haspopup="dialog" hidden><span id="inspectTitle"></span><span id="inspectCount"></span></button><details id="sources" hidden></details></section>
+<section class="section"><h2 id="render"></h2><dl id="metrics"></dl></section>
+<section class="section"><h2 id="source"></h2><div id="links"></div></section>
+<section class="section"><div id="alert"></div><p id="notes"></p></section>
+</aside>
+</main>
+<footer><span id="hint"></span><span id="sig" class="micro"></span></footer>
+</div>
+<dialog id="zoom"><img id="large" alt=""><button id="close" class="icon">×</button></dialog>
+<dialog id="locate" aria-labelledby="located">
+<div class="tools"><select id="filter"></select><select id="entry"></select><button id="exitInspect">×</button></div>
+<div id="loupe"><img id="detailPhoto" alt=""></div>
+<div class="tools"><div><div id="located" aria-live="polite"></div><div id="position"></div></div>
+<div class="row"><button id="pinToggle" aria-pressed="true"></button><button id="inPrev">←</button><button id="inNext">→</button></div></div>
+<p id="projectionNote"></p>
+</dialog>
+<script>
+'use strict';
+const frames=[{"step": true, "title": "FOC_Pocket2", "shot": "fine", "face": "bottom", "stage": "standard", "image": "images/pocket2/fine-2880.png", "resolution": [2880, 2160], "samples": 56, "device": "CUDA", "engine": "4.5.3 LTS", "mask": "green", "thickness": 1.02, "fitted": 50, "joints": 143, "through": 0, "inspection": [{"kind": "smt", "refs": ["J2"], "state": "joint", "why": "formed", "uv": [0.553801, 0.254227], "number": 82}, {"kind": "smt", "refs": ["J2"], "state": "joint", "why": "formed", "uv": [0.532303, 0.262435], "number": 83}, {"kind": "smt", "refs": ["J2"], "state": "joint", "why": "formed", "uv": [0.575208, 0.246053], "number": 67}, {"kind": "smt", "refs": ["J2"], "state": "joint", "why": "formed", "uv": [0.510714, 0.270679], "number": 104}, {"kind": "smt", "refs": ["J2"], "state": "joint", "why": "formed", "uv": [0.596088, 0.153277], "number": 35}, {"kind": "smt", "refs": ["J2"], "state": "joint", "why": "formed", "uv": [0.596531, 0.23791], "number": 53}, {"kind": "smt", "refs": ["J2"], "state": "joint", "why": "formed", "uv": [0.489033, 0.278958], "number": 116}, {"kind": "smt", "refs": ["J2"], "state": "joint", "why": "formed", "uv": [0.438667, 0.212067], "number": 117}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.081696, 0.522138], "number": 14}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.458785, 0.462799], "number": 2}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.386832, 0.498234], "number": 4}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.418193, 0.485745], "number": 3}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.43774, 0.54709], "number": 9}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.456397, 0.5665], "number": 10}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.723176, 0.484009], "number": 12}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.452158, 0.595487], "number": 11}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.148949, 0.80116], "number": 13}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.655535, 0.607413], "number": 1}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.689943, 0.622974], "number": 6}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.678929, 0.652573], "number": 7}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.715254, 0.638228], "number": 8}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.704145, 0.667996], "number": 5}, {"kind": "smt", "refs": ["C1"], "state": "joint", "why": "meniscus", "uv": [0.641433, 0.637276], "number": 85}, {"kind": "smt", "refs": ["C1"], "state": "joint", "why": "meniscus", "uv": [0.607254, 0.72869], "number": 105}, {"kind": "smt", "refs": ["C13"], "state": "joint", "why": "meniscus", "uv": [0.62415, 0.370519], "number": 64}, {"kind": "smt", "refs": ["C13"], "state": "joint", "why": "meniscus", "uv": [0.604585, 0.378267], "number": 78}, {"kind": "smt", "refs": ["C14"], "state": "joint", "why": "meniscus", "uv": [0.586852, 0.395549], "number": 77}, {"kind": "smt", "refs": ["C14"], "state": "joint", "why": "meniscus", "uv": [0.567106, 0.403389], "number": 94}, {"kind": "smt", "refs": ["C15"], "state": "joint", "why": "meniscus", "uv": [0.747201, 0.437066], "number": 5}, {"kind": "smt", "refs": ["C15"], "state": "joint", "why": "meniscus", "uv": [0.727716, 0.445008], "number": 18}, {"kind": "smt", "refs": ["C19"], "state": "joint", "why": "meniscus", "uv": [0.710365, 0.461128], "number": 29}, {"kind": "smt", "refs": ["C19"], "state": "joint", "why": "meniscus", "uv": [0.690704, 0.46916], "number": 41}, {"kind": "smt", "refs": ["C2"], "state": "joint", "why": "meniscus", "uv": [0.693782, 0.670243], "number": 68}, {"kind": "smt", "refs": ["C2"], "state": "joint", "why": "meniscus", "uv": [0.663646, 0.753411], "number": 84}, {"kind": "smt", "refs": ["C21"], "state": "joint", "why": "meniscus", "uv": [0.732843, 0.480946], "number": 17}, {"kind": "smt", "refs": ["C21"], "state": "joint", "why": "meniscus", "uv": [0.763716, 0.498447], "number": 2}, {"kind": "smt", "refs": ["C22"], "state": "joint", "why": "meniscus", "uv": [0.696827, 0.432833], "number": 30}, {"kind": "smt", "refs": ["C22"], "state": "joint", "why": "meniscus", "uv": [0.66631, 0.445196], "number": 49}, {"kind": "smt", "refs": ["C25"], "state": "joint", "why": "meniscus", "uv": [0.615931, 0.346194], "number": 65}, {"kind": "smt", "refs": ["C25"], "state": "joint", "why": "meniscus", "uv": [0.596429, 0.353864], "number": 80}, {"kind": "smt", "refs": ["C26"], "state": "joint", "why": "meniscus", "uv": [0.675593, 0.380763], "number": 32}, {"kind": "smt", "refs": ["C26"], "state": "joint", "why": "meniscus", "uv": [0.656121, 0.388534], "number": 51}, {"kind": "smt", "refs": ["C27"], "state": "joint", "why": "meniscus", "uv": [0.684094, 0.405337], "number": 31}, {"kind": "smt", "refs": ["C27"], "state": "joint", "why": "meniscus", "uv": [0.664559, 0.413188], "number": 50}, {"kind": "smt", "refs": ["C28"], "state": "joint", "why": "meniscus", "uv": [0.680839, 0.502952], "number": 48}, {"kind": "smt", "refs": ["C28"], "state": "joint", "why": "meniscus", "uv": [0.689086, 0.527218], "number": 47}, {"kind": "smt", "refs": ["C29"], "state": "joint", "why": "meniscus", "uv": [0.575767, 0.361991], "number": 79}, {"kind": "smt", "refs": ["C29"], "state": "joint", "why": "meniscus", "uv": [0.556111, 0.369722], "number": 96}, {"kind": "smt", "refs": ["C3"], "state": "joint", "why": "meniscus", "uv": [0.748348, 0.710194], "number": 44}, {"kind": "smt", "refs": ["C3"], "state": "joint", "why": "meniscus", "uv": [0.740485, 0.735061], "number": 54}, {"kind": "smt", "refs": ["C31"], "state": "joint", "why": "meniscus", "uv": [0.73852, 0.412581], "number": 7}, {"kind": "smt", "refs": ["C31"], "state": "joint", "why": "meniscus", "uv": [0.719097, 0.420444], "number": 19}, {"kind": "smt", "refs": ["C32"], "state": "joint", "why": "meniscus", "uv": [0.34945, 0.538264], "number": 122}, {"kind": "smt", "refs": ["C32"], "state": "joint", "why": "meniscus", "uv": [0.362397, 0.583854], "number": 121}, {"kind": "smt", "refs": ["C33"], "state": "joint", "why": "meniscus", "uv": [0.328129, 0.458704], "number": 137}, {"kind": "smt", "refs": ["C33"], "state": "joint", "why": "meniscus", "uv": [0.334992, 0.482853], "number": 129}, {"kind": "smt", "refs": ["C34"], "state": "joint", "why": "meniscus", "uv": [0.464703, 0.611497], "number": 119}, {"kind": "smt", "refs": ["C34"], "state": "joint", "why": "meniscus", "uv": [0.385639, 0.644182], "number": 118}, {"kind": "smt", "refs": ["C35"], "state": "joint", "why": "meniscus", "uv": [0.665763, 0.32947], "number": 34}, {"kind": "smt", "refs": ["C35"], "state": "joint", "why": "meniscus", "uv": [0.673707, 0.352345], "number": 33}, {"kind": "smt", "refs": ["C36"], "state": "joint", "why": "meniscus", "uv": [0.34177, 0.423767], "number": 138}, {"kind": "smt", "refs": ["C36"], "state": "joint", "why": "meniscus", "uv": [0.321302, 0.431758], "number": 139}, {"kind": "smt", "refs": ["C37"], "state": "joint", "why": "meniscus", "uv": [0.512129, 0.311173], "number": 102}, {"kind": "smt", "refs": ["C37"], "state": "joint", "why": "meniscus", "uv": [0.507106, 0.323584], "number": 115}, {"kind": "smt", "refs": ["C38"], "state": "joint", "why": "meniscus", "uv": [0.537063, 0.300844], "number": 103}, {"kind": "smt", "refs": ["C38"], "state": "joint", "why": "meniscus", "uv": [0.548065, 0.307026], "number": 101}, {"kind": "smt", "refs": ["C5"], "state": "joint", "why": "meniscus", "uv": [0.726304, 0.697932], "number": 56}, {"kind": "smt", "refs": ["C5"], "state": "joint", "why": "meniscus", "uv": [0.717659, 0.722303], "number": 55}, {"kind": "smt", "refs": ["C6"], "state": "joint", "why": "meniscus", "uv": [0.657554, 0.60281], "number": 69}, {"kind": "smt", "refs": ["C6"], "state": "joint", "why": "meniscus", "uv": [0.68878, 0.621565], "number": 58}, {"kind": "smt", "refs": ["C7"], "state": "joint", "why": "meniscus", "uv": [0.713625, 0.638151], "number": 57}, {"kind": "smt", "refs": ["C7"], "state": "joint", "why": "meniscus", "uv": [0.733834, 0.650373], "number": 45}, {"kind": "smt", "refs": ["C8"], "state": "joint", "why": "meniscus", "uv": [0.444518, 0.551551], "number": 106}, {"kind": "smt", "refs": ["C8"], "state": "joint", "why": "meniscus", "uv": [0.406588, 0.566979], "number": 120}, {"kind": "smt", "refs": ["C9"], "state": "joint", "why": "meniscus", "uv": [0.448076, 0.41749], "number": 111}, {"kind": "smt", "refs": ["C9"], "state": "joint", "why": "meniscus", "uv": [0.461432, 0.461131], "number": 107}, {"kind": "smt", "refs": ["D2"], "state": "joint", "why": "formed", "uv": [0.622085, 0.538898], "number": 87}, {"kind": "smt", "refs": ["D2"], "state": "joint", "why": "formed", "uv": [0.669196, 0.539533], "number": 59}, {"kind": "smt", "refs": ["D2"], "state": "joint", "why": "formed", "uv": [0.633776, 0.574505], "number": 86}, {"kind": "smt", "refs": ["J4"], "state": "joint", "why": "formed", "uv": [0.809103, 0.270247], "number": 13}, {"kind": "smt", "refs": ["J4"], "state": "joint", "why": "formed", "uv": [0.755071, 0.325914], "number": 12}, {"kind": "smt", "refs": ["J4"], "state": "joint", "why": "formed", "uv": [0.764258, 0.351255], "number": 10}, {"kind": "smt", "refs": ["J4"], "state": "joint", "why": "formed", "uv": [0.773523, 0.376813], "number": 8}, {"kind": "smt", "refs": ["J4"], "state": "joint", "why": "formed", "uv": [0.782869, 0.402592], "number": 6}, {"kind": "smt", "refs": ["J4"], "state": "joint", "why": "formed", "uv": [0.792295, 0.428593], "number": 4}, {"kind": "smt", "refs": ["J4"], "state": "joint", "why": "formed", "uv": [0.801806, 0.454829], "number": 3}, {"kind": "smt", "refs": ["J4"], "state": "joint", "why": "formed", "uv": [0.879897, 0.458952], "number": 1}, {"kind": "smt", "refs": ["J6"], "state": "joint", "why": "formed", "uv": [0.081568, 0.5214], "number": 145}, {"kind": "smt", "refs": ["J6"], "state": "joint", "why": "formed", "uv": [0.2226, 0.544753], "number": 144}, {"kind": "smt", "refs": ["J6"], "state": "joint", "why": "formed", "uv": [0.233564, 0.586433], "number": 143}, {"kind": "smt", "refs": ["J6"], "state": "joint", "why": "formed", "uv": [0.244678, 0.628682], "number": 142}, {"kind": "smt", "refs": ["J6"], "state": "joint", "why": "formed", "uv": [0.255945, 0.671511], "number": 141}, {"kind": "smt", "refs": ["J6"], "state": "joint", "why": "formed", "uv": [0.148849, 0.800526], "number": 140}, {"kind": "smt", "refs": ["Q1"], "state": "joint", "why": "formed", "uv": [0.634846, 0.269207], "number": 43}, {"kind": "smt", "refs": ["Q1"], "state": "joint", "why": "formed", "uv": [0.613517, 0.277448], "number": 52}, {"kind": "smt", "refs": ["Q1"], "state": "joint", "why": "formed", "uv": [0.635358, 0.305826], "number": 42}, {"kind": "smt", "refs": ["R10"], "state": "joint", "why": "meniscus", "uv": [0.729377, 0.387139], "number": 9}, {"kind": "smt", "refs": ["R10"], "state": "joint", "why": "meniscus", "uv": [0.710018, 0.394919], "number": 20}, {"kind": "smt", "refs": ["R11"], "state": "joint", "why": "meniscus", "uv": [0.731886, 0.528023], "number": 28}, {"kind": "smt", "refs": ["R11"], "state": "joint", "why": "meniscus", "uv": [0.751733, 0.539848], "number": 16}, {"kind": "smt", "refs": ["R12"], "state": "joint", "why": "meniscus", "uv": [0.701736, 0.494353], "number": 40}, {"kind": "smt", "refs": ["R12"], "state": "joint", "why": "meniscus", "uv": [0.710049, 0.518534], "number": 39}, {"kind": "smt", "refs": ["R13"], "state": "joint", "why": "meniscus", "uv": [0.414567, 0.424787], "number": 112}, {"kind": "smt", "refs": ["R13"], "state": "joint", "why": "meniscus", "uv": [0.394279, 0.432765], "number": 134}, {"kind": "smt", "refs": ["R14"], "state": "joint", "why": "meniscus", "uv": [0.370953, 0.441864], "number": 136}, {"kind": "smt", "refs": ["R14"], "state": "joint", "why": "meniscus", "uv": [0.350493, 0.44991], "number": 135}, {"kind": "smt", "refs": ["R15"], "state": "joint", "why": "meniscus", "uv": [0.503877, 0.359037], "number": 113}, {"kind": "smt", "refs": ["R15"], "state": "joint", "why": "meniscus", "uv": [0.48405, 0.366775], "number": 114}, {"kind": "smt", "refs": ["R16"], "state": "joint", "why": "meniscus", "uv": [0.535195, 0.433823], "number": 108}, {"kind": "smt", "refs": ["R16"], "state": "joint", "why": "meniscus", "uv": [0.515185, 0.441803], "number": 109}, {"kind": "smt", "refs": ["R17"], "state": "joint", "why": "meniscus", "uv": [0.766444, 0.633276], "number": 25}, {"kind": "smt", "refs": ["R17"], "state": "joint", "why": "meniscus", "uv": [0.78671, 0.645396], "number": 15}, {"kind": "smt", "refs": ["R18"], "state": "joint", "why": "meniscus", "uv": [0.646488, 0.17214], "number": 24}, {"kind": "smt", "refs": ["R18"], "state": "joint", "why": "meniscus", "uv": [0.638562, 0.192489], "number": 23}, {"kind": "smt", "refs": ["R19"], "state": "joint", "why": "meniscus", "uv": [0.705771, 0.313724], "number": 14}, {"kind": "smt", "refs": ["R19"], "state": "joint", "why": "meniscus", "uv": [0.686606, 0.321268], "number": 22}, {"kind": "smt", "refs": ["R24"], "state": "joint", "why": "meniscus", "uv": [0.54512, 0.393018], "number": 95}, {"kind": "smt", "refs": ["R24"], "state": "joint", "why": "meniscus", "uv": [0.525278, 0.400859], "number": 110}, {"kind": "smt", "refs": ["R4"], "state": "joint", "why": "meniscus", "uv": [0.72231, 0.613397], "number": 46}, {"kind": "smt", "refs": ["R4"], "state": "joint", "why": "meniscus", "uv": [0.742465, 0.62546], "number": 36}, {"kind": "smt", "refs": ["R6"], "state": "joint", "why": "meniscus", "uv": [0.731236, 0.588481], "number": 37}, {"kind": "smt", "refs": ["R6"], "state": "joint", "why": "meniscus", "uv": [0.75129, 0.600519], "number": 26}, {"kind": "smt", "refs": ["R7"], "state": "dnp", "why": "unpopulated", "uv": [0.725141, 0.554146], "number": 38}, {"kind": "smt", "refs": ["R7"], "state": "dnp", "why": "unpopulated", "uv": [0.745072, 0.566064], "number": 27}, {"kind": "smt", "refs": ["R8"], "state": "joint", "why": "meniscus", "uv": [0.606283, 0.317644], "number": 66}, {"kind": "smt", "refs": ["R8"], "state": "joint", "why": "meniscus", "uv": [0.586857, 0.325222], "number": 81}, {"kind": "smt", "refs": ["R9"], "state": "joint", "why": "meniscus", "uv": [0.72073, 0.362749], "number": 11}, {"kind": "smt", "refs": ["R9"], "state": "joint", "why": "meniscus", "uv": [0.701433, 0.37045], "number": 21}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.61327, 0.414377], "number": 76}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.602301, 0.418764], "number": 75}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.591317, 0.423157], "number": 74}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.580301, 0.427563], "number": 93}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.633425, 0.425804], "number": 63}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.571423, 0.450722], "number": 92}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.637845, 0.438942], "number": 62}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.575734, 0.463996], "number": 91}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.609072, 0.458049], "number": 73}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.642279, 0.452127], "number": 61}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.580059, 0.477317], "number": 90}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.646737, 0.46538], "number": 60}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.584408, 0.490707], "number": 89}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.638105, 0.488812], "number": 71}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.627028, 0.493335], "number": 70}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.615935, 0.497865], "number": 72}, {"kind": "smt", "refs": ["U3"], "state": "joint", "why": "bottom-termination", "uv": [0.604809, 0.502408], "number": 88}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.416314, 0.455045], "number": 132}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.401599, 0.460876], "number": 130}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.386842, 0.466724], "number": 131}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.372042, 0.472588], "number": 133}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.414486, 0.487207], "number": 127}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.390557, 0.496762], "number": 128}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.43318, 0.511468], "number": 124}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.418352, 0.517435], "number": 125}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.403481, 0.523419], "number": 123}, {"kind": "smt", "refs": ["U4"], "state": "joint", "why": "meniscus", "uv": [0.388567, 0.52942], "number": 126}, {"kind": "smt", "refs": ["Y2"], "state": "joint", "why": "formed", "uv": [0.527572, 0.312516], "number": 100}, {"kind": "smt", "refs": ["Y2"], "state": "joint", "why": "formed", "uv": [0.521143, 0.328519], "number": 99}, {"kind": "smt", "refs": ["Y2"], "state": "joint", "why": "formed", "uv": [0.544958, 0.322307], "number": 98}, {"kind": "smt", "refs": ["Y2"], "state": "joint", "why": "formed", "uv": [0.538574, 0.33836], "number": 97}], "inference": null, "dnp": ["R7"], "marks": {"U3": "CLG", "D2": "74", "Q1": "24"}, "appearanceSetting": "auto", "appearanceNote": ["", ""], "reviewParts": [{"refs": ["U3"], "mpn": "MA600AGQE-0000-Z", "maker": "https://www.monolithicpower.com/en/documentview/productdocument/index/version/2/document_type/Datasheet/lang/EN/sku/MA600A#page=3", "lcsc": null, "digikey": "https://www.digikey.com/en/products/result?keywords=MA600AGQE-0000-Z", "mouser": "https://www.mouser.com/c/?q=MA600AGQE-0000-Z"}, {"refs": ["U4"], "mpn": "TPS82130SILR", "maker": null, "lcsc": "https://www.lcsc.com/product-detail/C473914.html", "digikey": "https://www.digikey.com/en/products/result?keywords=TPS82130SILR", "mouser": "https://www.mouser.com/c/?q=TPS82130SILR"}, {"refs": ["D2"], "mpn": "BAS70-04W,115", "maker": "https://assets.nexperia.com/documents/data-sheet/BAS70-04W.pdf#page=2", "lcsc": "https://www.lcsc.com/product-detail/C90280.html", "digikey": "https://www.digikey.com/en/products/result?keywords=BAS70-04W%2C115", "mouser": "https://www.mouser.com/c/?q=BAS70-04W%2C115"}, {"refs": ["Q1"], "mpn": "DTC114EETL", "maker": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/digital/dtc114eetl-e.pdf#page=1", "lcsc": "https://www.lcsc.com/product-detail/C79605.html", "digikey": "https://www.digikey.com/en/products/result?keywords=DTC114EETL", "mouser": "https://www.mouser.com/c/?q=DTC114EETL"}], "warnings": [], "hash": "d67002fe3fc3d43f1b7a37493e3fee96b095486b5e721b82b8c83fa4e4f63c69", "sample": true}, {"step": true, "title": "FOC_Pocket2", "shot": "fine", "face": "top", "stage": "standard", "image": "images/pocket2/top-fine-2880.png", "resolution": [2880, 2160], "samples": 56, "device": "CUDA", "engine": "4.5.3 LTS", "mask": "green", "thickness": 1.02, "fitted": 21, "joints": 150, "through": 0, "inspection": [{"kind": "smt", "refs": ["J1"], "state": "joint", "why": "formed", "uv": [0.325686, 0.341332], "number": 98}, {"kind": "smt", "refs": ["J1"], "state": "joint", "why": "formed", "uv": [0.348064, 0.332786], "number": 100}, {"kind": "smt", "refs": ["J1"], "state": "joint", "why": "formed", "uv": [0.30321, 0.349914], "number": 58}, {"kind": "smt", "refs": ["J1"], "state": "joint", "why": "formed", "uv": [0.370346, 0.324278], "number": 101}, {"kind": "smt", "refs": ["J1"], "state": "joint", "why": "formed", "uv": [0.280638, 0.358533], "number": 59}, {"kind": "smt", "refs": ["J1"], "state": "joint", "why": "formed", "uv": [0.392539, 0.315804], "number": 99}, {"kind": "smt", "refs": ["J1"], "state": "joint", "why": "formed", "uv": [0.395275, 0.228272], "number": 121}, {"kind": "smt", "refs": ["J1"], "state": "joint", "why": "formed", "uv": [0.231491, 0.289439], "number": 29}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.820242, 0.234038], "number": 10}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.531444, 0.433834], "number": 1}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.561584, 0.428488], "number": 3}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.5365, 0.449681], "number": 2}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.557722, 0.498372], "number": 4}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.580047, 0.489307], "number": 5}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.576492, 0.51742], "number": 6}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.572904, 0.545821], "number": 7}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.595368, 0.53658], "number": 8}, {"kind": "via", "refs": [], "state": "via", "why": "auto", "uv": [0.913817, 0.480685], "number": 9}, {"kind": "smt", "refs": ["C12"], "state": "joint", "why": "meniscus", "uv": [0.608954, 0.571774], "number": 134}, {"kind": "smt", "refs": ["C12"], "state": "joint", "why": "meniscus", "uv": [0.629176, 0.563374], "number": 135}, {"kind": "smt", "refs": ["C16"], "state": "joint", "why": "meniscus", "uv": [0.493334, 0.657425], "number": 73}, {"kind": "smt", "refs": ["C16"], "state": "joint", "why": "meniscus", "uv": [0.514153, 0.648701], "number": 102}, {"kind": "smt", "refs": ["C17"], "state": "joint", "why": "meniscus", "uv": [0.49297, 0.425352], "number": 115}, {"kind": "smt", "refs": ["C17"], "state": "joint", "why": "meniscus", "uv": [0.512979, 0.417422], "number": 132}, {"kind": "smt", "refs": ["C18"], "state": "joint", "why": "meniscus", "uv": [0.484773, 0.39917], "number": 117}, {"kind": "smt", "refs": ["C18"], "state": "joint", "why": "meniscus", "uv": [0.504711, 0.391325], "number": 133}, {"kind": "smt", "refs": ["C20"], "state": "joint", "why": "meniscus", "uv": [0.530077, 0.4433], "number": 131}, {"kind": "smt", "refs": ["C20"], "state": "joint", "why": "meniscus", "uv": [0.561118, 0.430898], "number": 142}, {"kind": "smt", "refs": ["C23"], "state": "joint", "why": "meniscus", "uv": [0.412911, 0.361859], "number": 120}, {"kind": "smt", "refs": ["C23"], "state": "joint", "why": "meniscus", "uv": [0.419972, 0.385163], "number": 119}, {"kind": "smt", "refs": ["C24"], "state": "joint", "why": "meniscus", "uv": [0.324287, 0.383115], "number": 57}, {"kind": "smt", "refs": ["C24"], "state": "joint", "why": "meniscus", "uv": [0.331045, 0.40665], "number": 56}, {"kind": "smt", "refs": ["C30"], "state": "joint", "why": "meniscus", "uv": [0.566333, 0.589477], "number": 122}, {"kind": "smt", "refs": ["C30"], "state": "joint", "why": "meniscus", "uv": [0.586725, 0.581007], "number": 123}, {"kind": "smt", "refs": ["C4"], "state": "joint", "why": "meniscus", "uv": [0.415916, 0.844372], "number": 11}, {"kind": "smt", "refs": ["C4"], "state": "joint", "why": "meniscus", "uv": [0.436892, 0.856494], "number": 30}, {"kind": "smt", "refs": ["J3"], "state": "joint", "why": "formed", "uv": [0.114658, 0.543379], "number": 10}, {"kind": "smt", "refs": ["J3"], "state": "joint", "why": "formed", "uv": [0.196579, 0.547508], "number": 9}, {"kind": "smt", "refs": ["J3"], "state": "joint", "why": "formed", "uv": [0.203765, 0.575285], "number": 8}, {"kind": "smt", "refs": ["J3"], "state": "joint", "why": "formed", "uv": [0.211015, 0.603306], "number": 7}, {"kind": "smt", "refs": ["J3"], "state": "joint", "why": "formed", "uv": [0.21833, 0.631582], "number": 5}, {"kind": "smt", "refs": ["J3"], "state": "joint", "why": "formed", "uv": [0.225712, 0.660116], "number": 3}, {"kind": "smt", "refs": ["J3"], "state": "joint", "why": "formed", "uv": [0.233162, 0.688913], "number": 2}, {"kind": "smt", "refs": ["J3"], "state": "joint", "why": "formed", "uv": [0.166668, 0.755182], "number": 1}, {"kind": "smt", "refs": ["J5"], "state": "joint", "why": "formed", "uv": [0.820446, 0.233225], "number": 152}, {"kind": "smt", "refs": ["J5"], "state": "joint", "why": "formed", "uv": [0.73555, 0.340861], "number": 150}, {"kind": "smt", "refs": ["J5"], "state": "joint", "why": "formed", "uv": [0.749279, 0.379176], "number": 149}, {"kind": "smt", "refs": ["J5"], "state": "joint", "why": "formed", "uv": [0.763187, 0.417988], "number": 148}, {"kind": "smt", "refs": ["J5"], "state": "joint", "why": "formed", "uv": [0.777276, 0.457306], "number": 147}, {"kind": "smt", "refs": ["J5"], "state": "joint", "why": "formed", "uv": [0.914073, 0.47995], "number": 146}, {"kind": "smt", "refs": ["LED1"], "state": "joint", "why": "contour", "uv": [0.588086, 0.287236], "number": 145}, {"kind": "smt", "refs": ["LED1"], "state": "joint", "why": "contour", "uv": [0.570681, 0.307421], "number": 144}, {"kind": "smt", "refs": ["LED1"], "state": "joint", "why": "contour", "uv": [0.617393, 0.320266], "number": 151}, {"kind": "smt", "refs": ["LED1"], "state": "joint", "why": "contour", "uv": [0.600022, 0.340692], "number": 143}, {"kind": "smt", "refs": ["R21"], "state": "joint", "why": "meniscus", "uv": [0.544528, 0.468934], "number": 129}, {"kind": "smt", "refs": ["R21"], "state": "joint", "why": "meniscus", "uv": [0.564559, 0.46087], "number": 130}, {"kind": "smt", "refs": ["R22"], "state": "joint", "why": "meniscus", "uv": [0.254197, 0.602112], "number": 6}, {"kind": "smt", "refs": ["R22"], "state": "joint", "why": "meniscus", "uv": [0.275444, 0.593524], "number": 22}, {"kind": "smt", "refs": ["R23"], "state": "joint", "why": "meniscus", "uv": [0.261694, 0.630327], "number": 4}, {"kind": "smt", "refs": ["R23"], "state": "joint", "why": "meniscus", "uv": [0.283023, 0.621642], "number": 19}, {"kind": "smt", "refs": ["R3"], "state": "dnp", "why": "unpopulated", "uv": [0.620002, 0.431841], "number": 141}, {"kind": "smt", "refs": ["R3"], "state": "dnp", "why": "unpopulated", "uv": [0.63279, 0.470152], "number": 139}, {"kind": "smt", "refs": ["R5"], "state": "joint", "why": "meniscus", "uv": [0.36682, 0.727597], "number": 14}, {"kind": "smt", "refs": ["R5"], "state": "joint", "why": "meniscus", "uv": [0.35678, 0.752655], "number": 13}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.306283, 0.472595], "number": 54}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.31778, 0.468068], "number": 53}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.329251, 0.463551], "number": 52}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.340696, 0.459044], "number": 55}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.352117, 0.454547], "number": 87}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.363513, 0.45006], "number": 92}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.374825, 0.445606], "number": 89}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.386172, 0.441138], "number": 88}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.397493, 0.436681], "number": 91}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.408789, 0.432233], "number": 93}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.42006, 0.427795], "number": 90}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.431306, 0.423367], "number": 118}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.455587, 0.437328], "number": 116}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.293895, 0.501387], "number": 28}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.459649, 0.450589], "number": 114}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.297659, 0.514996], "number": 27}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.332885, 0.506123], "number": 51}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.380625, 0.487123], "number": 86}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.427928, 0.468297], "number": 85}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.301438, 0.528655], "number": 26}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.463729, 0.463909], "number": 113}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.305236, 0.542386], "number": 25}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.467826, 0.477288], "number": 112}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.309048, 0.556168], "number": 24}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.471942, 0.490727], "number": 111}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.31288, 0.570023], "number": 23}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.476077, 0.504224], "number": 110}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.397117, 0.543703], "number": 83}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.444781, 0.524442], "number": 84}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.350888, 0.566051], "number": 50}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.480208, 0.517712], "number": 109}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.316726, 0.583929], "number": 21}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.484379, 0.53133], "number": 108}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.320593, 0.597909], "number": 20}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.488568, 0.545008], "number": 107}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.324475, 0.611942], "number": 18}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.328376, 0.626047], "number": 17}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.492776, 0.558747], "number": 106}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.365436, 0.62124], "number": 49}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.413918, 0.601344], "number": 82}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.461948, 0.581634], "number": 81}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.332293, 0.640209], "number": 16}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.497003, 0.572547], "number": 105}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.336231, 0.654444], "number": 15}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.501249, 0.58641], "number": 104}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.373197, 0.66455], "number": 45}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.384976, 0.659663], "number": 47}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.396727, 0.654788], "number": 48}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.408453, 0.649924], "number": 74}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.431764, 0.640253], "number": 77}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.44341, 0.635421], "number": 75}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.466623, 0.625791], "number": 80}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.47819, 0.620992], "number": 78}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.48973, 0.616204], "number": 103}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.361391, 0.669448], "number": 46}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.420152, 0.64507], "number": 79}, {"kind": "smt", "refs": ["U1"], "state": "joint", "why": "bottom-termination", "uv": [0.45503, 0.630601], "number": 76}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.420052, 0.701157], "number": 44}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.408452, 0.712565], "number": 43}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.429156, 0.706329], "number": 72}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.404262, 0.723707], "number": 42}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.438271, 0.711509], "number": 71}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.40006, 0.734888], "number": 41}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.447391, 0.716691], "number": 70}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.395834, 0.746125], "number": 40}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.45653, 0.721882], "number": 69}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.391597, 0.757391], "number": 39}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.46568, 0.72708], "number": 67}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.438728, 0.740023], "number": 68}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.417785, 0.749575], "number": 38}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.47484, 0.732284], "number": 66}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.389219, 0.783435], "number": 12}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.475486, 0.750733], "number": 65}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.446697, 0.765908], "number": 64}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.425753, 0.775503], "number": 36}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.398437, 0.788736], "number": 37}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.47141, 0.762], "number": 63}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.407666, 0.79404], "number": 35}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.467319, 0.773305], "number": 62}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.416901, 0.799349], "number": 34}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.463209, 0.784669], "number": 61}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.426153, 0.804668], "number": 33}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.459085, 0.796064], "number": 60}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.435416, 0.809993], "number": 32}, {"kind": "smt", "refs": ["U2"], "state": "joint", "why": "bottom-termination", "uv": [0.444691, 0.815325], "number": 31}, {"kind": "smt", "refs": ["U5"], "state": "joint", "why": "bottom-termination", "uv": [0.535084, 0.503889], "number": 128}, {"kind": "smt", "refs": ["U5"], "state": "joint", "why": "bottom-termination", "uv": [0.600946, 0.47717], "number": 140}, {"kind": "smt", "refs": ["U5"], "state": "joint", "why": "bottom-termination", "uv": [0.540642, 0.52148], "number": 127}, {"kind": "smt", "refs": ["U5"], "state": "joint", "why": "bottom-termination", "uv": [0.606656, 0.494571], "number": 138}, {"kind": "smt", "refs": ["U5"], "state": "joint", "why": "bottom-termination", "uv": [0.576585, 0.516763], "number": 126}, {"kind": "smt", "refs": ["U5"], "state": "joint", "why": "bottom-termination", "uv": [0.546232, 0.539173], "number": 125}, {"kind": "smt", "refs": ["U5"], "state": "joint", "why": "bottom-termination", "uv": [0.6124, 0.512072], "number": 137}, {"kind": "smt", "refs": ["U5"], "state": "joint", "why": "bottom-termination", "uv": [0.551855, 0.556969], "number": 124}, {"kind": "smt", "refs": ["U5"], "state": "joint", "why": "bottom-termination", "uv": [0.618176, 0.529673], "number": 136}, {"kind": "smt", "refs": ["Y1"], "state": "joint", "why": "meniscus", "uv": [0.352264, 0.375559], "number": 96}, {"kind": "smt", "refs": ["Y1"], "state": "joint", "why": "meniscus", "uv": [0.38364, 0.363444], "number": 97}, {"kind": "smt", "refs": ["Y1"], "state": "joint", "why": "meniscus", "uv": [0.360649, 0.404257], "number": 95}, {"kind": "smt", "refs": ["Y1"], "state": "joint", "why": "meniscus", "uv": [0.39215, 0.391999], "number": 94}], "inference": null, "dnp": ["R3"], "marks": {"U2": "8311H\nTI", "U5": "3413\nTI", "Y1": "YXC\n16.000", "U1": "STM32G473\nCEU6"}, "appearanceSetting": "offline", "appearanceNote": ["本次仅用本地资料，部分器件丝印或顶标为示意。选择「联网查询」可补充器件资料。", "Local data only. Some component markings are illustrative. Choose Online lookup to check for more detail."], "reviewParts": [], "warnings": [], "hash": "d67002fe3fc3d43f1b7a37493e3fee96b095486b5e721b82b8c83fa4e4f63c69", "sample": true}, {"step": true, "title": "FOC_Pocket2", "shot": "enhanced", "face": "bottom", "stage": "standard", "image": "images/pocket2/enhanced-detail.webp", "resolution": [2880, 2160], "samples": 56, "device": "CUDA", "engine": "4.5.3 LTS", "mask": "green", "thickness": 1.02, "fitted": null, "joints": 93, "dnp": ["R7"], "marks": {"U3": "CLG", "D2": "74", "Q1": "24"}, "warnings": [], "hash": "d67002fe3fc3d43f1b7a37493e3fee96b095486b5e721b82b8c83fa4e4f63c69", "sample": true, "appearanceSetting": "auto", "reviewParts": [{"refs": ["U3"], "mpn": "MA600AGQE-0000-Z", "maker": "https://www.monolithicpower.com/en/documentview/productdocument/index/version/2/document_type/Datasheet/lang/EN/sku/MA600A#page=3", "lcsc": null, "digikey": "https://www.digikey.com/en/products/result?keywords=MA600AGQE-0000-Z", "mouser": "https://www.mouser.com/c/?q=MA600AGQE-0000-Z"}, {"refs": ["U4"], "mpn": "TPS82130SILR", "maker": null, "lcsc": "https://www.lcsc.com/product-detail/C473914.html", "digikey": "https://www.digikey.com/en/products/result?keywords=TPS82130SILR", "mouser": "https://www.mouser.com/c/?q=TPS82130SILR"}, {"refs": ["D2"], "mpn": "BAS70-04W,115", "maker": "https://assets.nexperia.com/documents/data-sheet/BAS70-04W.pdf#page=2", "lcsc": "https://www.lcsc.com/product-detail/C90280.html", "digikey": "https://www.digikey.com/en/products/result?keywords=BAS70-04W%2C115", "mouser": "https://www.mouser.com/c/?q=BAS70-04W%2C115"}, {"refs": ["Q1"], "mpn": "DTC114EETL", "maker": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/digital/dtc114eetl-e.pdf#page=1", "lcsc": "https://www.lcsc.com/product-detail/C79605.html", "digikey": "https://www.digikey.com/en/products/result?keywords=DTC114EETL", "mouser": "https://www.mouser.com/c/?q=DTC114EETL"}]}, {"step": true, "title": "FOC_Pocket2", "shot": "basic", "face": "bottom", "stage": "standard", "image": "images/pocket2/basic-detail.webp", "resolution": [2880, 2160], "samples": 56, "device": "CUDA", "engine": "4.5.3 LTS", "mask": "green", "thickness": 1.02, "fitted": null, "joints": 93, "dnp": ["R7"], "marks": {"U3": "CLG", "D2": "74", "Q1": "24"}, "warnings": [], "hash": "d67002fe3fc3d43f1b7a37493e3fee96b095486b5e721b82b8c83fa4e4f63c69", "sample": true, "appearanceSetting": "auto", "reviewParts": [{"refs": ["U3"], "mpn": "MA600AGQE-0000-Z", "maker": "https://www.monolithicpower.com/en/documentview/productdocument/index/version/2/document_type/Datasheet/lang/EN/sku/MA600A#page=3", "lcsc": null, "digikey": "https://www.digikey.com/en/products/result?keywords=MA600AGQE-0000-Z", "mouser": "https://www.mouser.com/c/?q=MA600AGQE-0000-Z"}, {"refs": ["U4"], "mpn": "TPS82130SILR", "maker": null, "lcsc": "https://www.lcsc.com/product-detail/C473914.html", "digikey": "https://www.digikey.com/en/products/result?keywords=TPS82130SILR", "mouser": "https://www.mouser.com/c/?q=TPS82130SILR"}, {"refs": ["D2"], "mpn": "BAS70-04W,115", "maker": "https://assets.nexperia.com/documents/data-sheet/BAS70-04W.pdf#page=2", "lcsc": "https://www.lcsc.com/product-detail/C90280.html", "digikey": "https://www.digikey.com/en/products/result?keywords=BAS70-04W%2C115", "mouser": "https://www.mouser.com/c/?q=BAS70-04W%2C115"}, {"refs": ["Q1"], "mpn": "DTC114EETL", "maker": "https://fscdn.rohm.com/en/products/databook/datasheet/discrete/transistor/digital/dtc114eetl-e.pdf#page=1", "lcsc": "https://www.lcsc.com/product-detail/C79605.html", "digikey": "https://www.digikey.com/en/products/result?keywords=DTC114EETL", "mouser": "https://www.mouser.com/c/?q=DTC114EETL"}]}];
+const $=s=>document.getElementById(s), count=frames.length, pad=n=>String(n).padStart(2,'0');
+let en=location.hash==='#en',cur=0;
+function tr(zh,eng){return en?eng:zh}
+function change(id,text){$(id).textContent=text}
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function face(f){return f.face==='bare'?tr(f.side==='bottom'?'底面裸板':'顶面裸板',f.side==='bottom'?'Bare underside':'Bare PCB'):f.face==='bottom'?tr('底面','Bottom'):tr('正面','Top')}
+function angle(f){return ({hero:tr('斜视','Hero'),flat:tr('俯视','Plan'),scene:tr('场景','Scene')})[f.shot]||(f.shot.startsWith('@')?f.shot.slice(1)+tr(' 特写',' macro'):f.shot)}
+function mode(f){return ({basic:tr('基础','Basic'),enhanced:tr('增强','Enhanced'),fine:tr('精细','Fine')})[f.shot]}
+function label(f){return face(f)+' · '+(f.step?mode(f):angle(f))}
+function lines(id,rows){const box=$(id);box.replaceChildren();for(const [key,value] of rows){const d=el('div','');d.className='line';d.append(el('dt',key),el('dd',value));box.append(d)}}
+function nav(){
+ document.documentElement.lang=en?'en':'zh-Hans';
+ change('lang',en?'中文':'EN');
+ change('assembly',tr('当前板面','Selected face'));change('render',tr('渲染参数','Render settings'));change('source',tr('文件','Artifacts'));
+ change('full',tr('打开原图','Open PNG'));change('stub',tr('仅导出了场景文件','Scene only'));
+ $('photo').setAttribute('aria-label',tr('查看原尺寸，点击退出','View actual pixels. Click to exit'));
+ $('prev').setAttribute('aria-label',tr('上一张','Previous'));$('next').setAttribute('aria-label',tr('下一张','Next'));
+ $('close').setAttribute('aria-label',tr('关闭','Close'));$('reel').setAttribute('aria-label',tr('视图','Views'));
+ change('hint',tr('← → 切换视图　·　点击大图看原尺寸　·　Esc 退出','← → Switch views   /   Click image for full size   /   Esc to return'));
+ $('reel').replaceChildren();
+ frames.forEach((f,i)=>{const b=el('button','');if(f.image){const im=new Image();im.alt='';im.src=f.image;b.append(im)}else{const blank=el('span','3D');blank.className='blank';b.append(blank)}
+ b.append(el('span',label(f)));b.title=f.title+'  /  '+label(f);b.addEventListener('click',()=>show(i));$('reel').append(b)});
+ if(count===1){$('prev').hidden=$('next').hidden=$('reel').hidden=true;change('hint',tr('点击大图看原尺寸　·　Esc 退出','Click image for full size   /   Esc to return'))}
+}
+function sourceLabels(){
+ $('lookupTitle').innerHTML=tr('本次仅用本地资料，<wbr><span>部分器件丝印或顶标为示意</span>','Local data only · Some component markings are illustrative');
+ $('lookupText').innerHTML=tr('开启<b>联网查询</b>，结合原厂手册和国内外主流分销商的实物图，有助于还原器件细节。','Use <b>online lookup</b> and compare manufacturer documentation with photos from leading distributors worldwide for more accurate component details.');
+ change('howText',$('directions').hidden?tr('如何查询','How to check'):tr('收起说明','Show less'));
+ $('directions').innerHTML=tr(
+  '<p><strong>自动查询</strong>　优先用缓存，按需查询立创商城商品图和匹配的 TI 原厂顶标。</p>'+
+  '<p>在「外观」中选「联网查询」后重新渲染。命令行去掉 <code>--offline</code>，使用 <code>--appearance auto</code>。</p>'+
+  '<p><strong>多渠道核对</strong>　可让联网助手按完整料号和封装查原厂手册，再比对立创商城、DigiKey、Mouser 等渠道的实物图。通用配图不能证明实际顶标。</p>',
+  '<p><strong>Automatic lookup</strong>　Atlas Render checks LCSC product photos and TI marking reports for matching parts.</p>'+
+  '<p>Select 联网查询 (Online lookup) under 外观 (Appearance) and render again. On the command line, remove <code>--offline</code> and use <code>--appearance auto</code>.</p>'+
+  '<p><strong>Cross-check other sources</strong>　A web-enabled assistant can use the exact part number and package to compare manufacturer marking guides with photos from LCSC, DigiKey, Mouser and other distributors. Generic product images cannot confirm a marking.</p>');
+}
+$('how').onclick=()=>{$('directions').hidden=!$('directions').hidden;$('how').setAttribute('aria-expanded',String(!$('directions').hidden));sourceLabels()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('zoom').open&&!$('directions').hidden){$('how').click();$('how').focus();}});
+
+function partSources(f){
+ const panel=$('sources'),rows=f.appearanceSetting==='auto'?f.reviewParts:undefined;
+ panel.hidden=!rows?.length;
+ panel.replaceChildren();
+ if(panel.hidden){panel.open=false;return}
+ panel.append(el('summary',tr('核对器件资料','Check part references')+' · '+rows.length),
+  el('p',tr('按完整料号核对封装和顶标。点击链接才会打开外部网站，分销商的通用配图仅供参考。','Check the exact part and package. Links open external sites on click. Generic distributor photos cannot confirm markings.')));
+ for(const row of rows){
+  const box=el('article',''),links=el('div','');
+  box.append(el('strong',row.refs.join(', ')+' · '+row.mpn),links);
+  const urls=[[tr('原厂','Manufacturer'),row.maker],[tr('立创商城','LCSC'),row.lcsc],
+   ['DigiKey',row.digikey],['Mouser',row.mouser]];
+  for(const [name,href] of urls){
+   if(!href||new URL(href).protocol!=='https:')continue;
+   const link=el('a',name+' ↗');link.href=href;link.target='_blank';link.rel='noopener noreferrer';links.append(link);
+  }
+  panel.append(box);
+ }
+}
+const reviewReason={
+ 'meniscus':['贴片焊点','Surface fillet'],'formed':['成形引脚','Formed lead'],
+ 'contour':['异形固定脚','Contoured foot'],'bottom-termination':['底部端子','Bottom termination'],
+ 'wettable-flank':['可润湿侧翼','Wettable flank'],'unpopulated':['已确认空贴','Confirmed DNP'],
+ 'no-step-model':['飞针有位号，缺少模型','No STEP model for probe reference'],
+ 'no-terminal':['未匹配金属脚','No matching metal foot'],
+ 'weak-overlap':['开口重叠不足','Insufficient stencil overlap'],'no-stencil':['接触处无钢网开口','No stencil aperture'],
+ 'ambiguous-owner':['多个可能归属','Ambiguous owner'],'no-metadata':['装配信息不足','Insufficient metadata'],
+ 'no-exposed-pad':['未匹配开窗铜面','No exposed pad'],'insufficient-overlap':['铜面重合不足','Insufficient copper overlap'],
+ 'narrow-or-split':['铜面过窄或分离','Narrow or split pad'],'profile-unavailable':['仅保留平面锡','Flat solder only'],
+ 'disconnected':['未确认端子接触','Unconfirmed contact'],'penetrating-pin':['通孔焊点','Through-hole fillet'],
+ 'multiple-feet':['同一开口内有多个接触面','Multiple contacts in one aperture'],
+ 'multiple-pins':['引脚冲突','Conflicting pins'],'no-annulus':['铜环不连续','Incomplete annulus'],
+ 'disabled':['已关闭通孔焊点','Through-hole fillets disabled'],
+ 'incompatible-section':['引脚截面不符','Incompatible pin section'],'unstable-section':['无法确认根部轮廓','Uncertain pin profile'],
+ 'open':['开孔','Open via'],'tented':['阻焊盖孔','Tented via'],'ink-plugged':['油墨塞孔','Ink-plugged via'],
+ 'copper-capped':['填孔盖铜','Copper-capped via'],'auto':['按钻孔和阻焊层显示','Drill and mask only']
+};
+const review=r=>['review','flat','dry','unknown','bare'].includes(r.state);
+const why=r=>reviewReason[r.why]?.[en?1:0]||r.why||'';
+let locatedRows=[];
+function solderPanel(f){
+ const rows=f.inspection||[],n=rows.filter(review).length,info=f.inference;
+ $('inspectLaunch').hidden=!rows.length;
+ $('inspectLaunch').classList.toggle('warn',n>0);
+ change('inspectTitle',tr('查看焊点与过孔','Inspect solder and vias'));
+ change('inspectCount',(n?n+tr(' 处待核对',' to review'):rows.length+tr(' 个位置',' locations'))+' ↗');
+ $('evidence').hidden=!info;
+ if(info)change('evidence',tr('辅助重建 · 仅供预览。按 STEP 模型显示，实装、空贴和料号未确认。','Assisted preview · STEP models only. Population, DNP and part numbers are unconfirmed.')+
+   (info.matched?' '+info.matched+tr(' 个位号有飞针位置佐证。',' references have supporting probe positions.'):'')+
+   (info.unmodelled.length?' '+tr('缺少模型的位号有 ','No model for ')+info.unmodelled.slice(0,16).join(', ')+(info.unmodelled.length>16?'…':''):''));
+}
+function locate(i){
+ if(!locatedRows.length)return;
+ const j=(i+locatedRows.length)%locatedRows.length,r=locatedRows[j],f=frames[cur];
+ $('entry').selectedIndex=j;
+ const text=(r.refs.join(', ')||r.kind.toUpperCase())+' · '+why(r);
+ const position=f.sample?tr('示例图','Sample image'):'X '+r.xy[0].toFixed(3)+'  Y '+r.xy[1].toFixed(3)+' mm';
+ change('located',text);
+ change('position',(j+1)+' / '+locatedRows.length+'   ·   '+position);
+ const pic=$('detailPhoto');
+ pic.alt=text;pic.src=f.image;
+ pic.style.width=f.resolution[0]*(innerWidth<650?2:3)+'px';
+ pic.style.transform='translate('+(-r.uv[0]*100)+'%,'+(-r.uv[1]*100)+'%)';
+}
+function selectGroup(){
+ const type=$('filter').value;
+ locatedRows=frames[cur].inspection.filter(r=>type==='all'||(type==='review'?review(r):r.kind===type));
+ $('entry').replaceChildren(...locatedRows.map((r,i)=>new Option((r.refs.join(', ')||r.kind.toUpperCase())+
+  (r.number?' · #'+r.number:'')+' · '+why(r),String(i))));
+ locate(0);
+}
+$('inspectLaunch').onclick=()=>{
+ const rows=frames[cur].inspection;
+ const choices=[['review',tr('待核对','Review'),rows.filter(review)],['all',tr('全部','All'),rows],
+  ...['smt','tht','via'].map(k=>[k,k==='via'?tr('盘中孔','Via in pad'):k.toUpperCase(),rows.filter(r=>r.kind===k)])];
+ $('filter').replaceChildren(...choices.filter(q=>q[2].length).map(([k,t,list])=>new Option(t+' · '+list.length,k)));
+ for(const [id,zh,eng] of [['entry','选择位置','Choose a location'],['filter','类别','Filter'],['inPrev','上一处','Previous location'],['inNext','下一处','Next location'],['exitInspect','关闭','Close']]){
+   $(id).setAttribute('aria-label',tr(zh,eng));
+ }
+ change('pinToggle',tr('定位圈','Target'));
+ change('projectionNote',frames[cur].sample?
+   tr('定位圈标出成图中的投影位置。被封装挡住的部分需在场景中查看。','The target marks the projected position. Inspect hidden features in the scene.'):
+   tr('顶视坐标投影到当前视角。放大原图不会显示被封装挡住的部分。','Top-view coordinates projected onto this view. Hidden features remain occluded.'));
+ $('loupe').classList.remove('clear');$('pinToggle').setAttribute('aria-pressed','true');
+ selectGroup();$('locate').showModal();
+};
+$('pinToggle').onclick=()=>$('pinToggle').setAttribute('aria-pressed',String(!$('loupe').classList.toggle('clear')));
+$('filter').onchange=selectGroup;$('entry').onchange=()=>locate($('entry').selectedIndex);
+$('inPrev').onclick=()=>locate($('entry').selectedIndex-1);
+$('inNext').onclick=()=>locate($('entry').selectedIndex+1);
+$('exitInspect').onclick=()=>$('locate').close();
+$('locate').addEventListener('keydown',e=>{
+ if(e.target.tagName==='SELECT')return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();locate($('entry').selectedIndex+(e.key==='ArrowRight'?1:-1))}
+});
+function stepWarnings(f){
+ const lines=[];
+ for(const note of f.warnings){
+  // The bilingual assisted-preview banner already lists these references.
+  if(f.inference && (note.startsWith('辅助重建仅供外观预览。') ||
+     (f.inference.unmodelled.length<=16 && note.startsWith('飞针有记录但所选面无模型，'))))continue;
+  if(!en){lines.push(note);continue}
+  lines.push(note
+   .replace(/^飞针有记录但所选面无模型，保留原始焊盘 (.+?)(?: 等 \d+ 项)?$/,'No STEP model on this side. Original pads retained for $1.')
+   .replace(/^(\d+) 个位号只有 STEP 几何，未得到飞针交叉核对$/,'References with STEP geometry only, without probe confirmation: $1.')
+   .replace(/^部分接触面缺少可确认的立体焊点，请核对钢网和引脚 (.+)$/,'Some contacts lack a confirmed fillet. Check the stencil and pins for $1.')
+   .replace(/^未匹配立体焊点，仅保留原始表面 (.+)$/,'No confirmed fillets. Original surfaces retained for $1.')
+   .replace(/^(\d+) 个开口对应的位号缺少 STEP 模型，保留钢网外观$/,'Apertures without a STEP model: $1. Stencil retained.')
+   .replace(/^(\d+) 个开口无法确认归属，保留钢网外观$/,'Unassigned apertures: $1. Stencil retained.')
+   .replace(/^(\d+) 个开口仅显示平面焊料，请检查引脚和露铜范围$/,'Flat solder only at $1 apertures. Check the pins and exposed copper.')
+   .replace(/^(\d+) 个通孔无法确认引脚截面或铜环，未生成锡脚$/,'Through-holes without fillets: $1. Check the pin cross-section and copper ring.')
+   .replace(/^空贴位缺少可确认的焊盘，保留钢网外观 (.+)$/,'No confirmed DNP pads. Stencil retained for $1.')
+   .replace(/^空贴和实装接触面重叠，冲突开口保留焊料$/,'DNP and fitted contacts overlap. Solder retained at conflicting openings.'))
+ }
+ change('alert',lines.join('\n'));$('alert').hidden=!lines.length;
+}
+function stepDetails(f){
+ change('face',face(f)+'  /  '+mode(f)+'  /  '+f.mask.toUpperCase());
+ change('dims',tr('板厚 ','Thickness ')+f.thickness+' mm');
+ $('stats').replaceChildren();
+ const fine=f.shot==='fine';
+ const inferred=!!f.inference;
+ for(const [title,n] of [[inferred?tr('可见位号','Visible refs'):tr('实装位号','Fitted'),f.fitted],
+  [fine?tr('空贴','DNP'):tr('全板隐藏','Hidden on board'),inferred?'?':f.dnp.length],
+  [f.through?tr('贴片焊点','SMT joints'):tr('模拟焊点','Simulated joints'),f.joints],
+  [tr('通孔焊点','PTH joints'),f.through||null]]){
+   if(n==null)continue;
+   const d=el('div','');d.className='stat';d.append(el('strong',n),el('small',title));$('stats').append(d);
+ }
+ const marks=Object.entries(f.marks);
+ lines('population',[[fine?tr('空贴位号','Unpopulated'):tr('全板隐藏位号','Hidden refs (board)'),inferred?tr('未知','Unknown'):f.dnp.join(', ')||'—'],
+   [tr('器件顶标','Markings'),marks.slice(0,5).map(([ref,value])=>ref+' · '+value).join('   /   ')+(marks.length>5?' …':'')||'—']]);
+ $('links').replaceChildren();
+ const links=f.sample?[[tr('对比三种模式','Compare modes'),en?'workflow.html#en':'workflow.html'],[tr('打开原图','Full image'),f.image]]:
+   [['Blender',f.blend],[tr('装配记录','Manifest'),f.board],[tr('渲染记录','Render report'),f.report],[tr('分享图片 ZIP','Image ZIP'),f.share]];
+ for(const [name,href] of links){const a=el('a',name);a.href=href;a.target='_blank';a.rel='noopener';$('links').append(a)}
+ stepWarnings(f);
+ const caution=fine?tr('焊点和顶标为模拟效果。请以装配资料和实物为准。','Solder and markings are simulated. Check the assembly files and physical parts.'):tr('此模式未用贴片坐标表核对实装数量。','Fitted counts require a matching placement file.');
+ change('notes',[$('lookup').hidden && f.appearanceNote?.[en?1:0],caution].filter(Boolean).join('\n'));
+ change('sig','STEP  /  SHA-256  '+f.hash.slice(0,16).toUpperCase()+'…');$('sig').title=f.hash;
+}
+function show(index){
+ const previous=cur;
+ cur=(index+count)%count;
+ const f=frames[cur];
+ if(previous!==cur){
+  $('directions').hidden=true;$('how').setAttribute('aria-expanded','false');
+  $('sources').open=false;
+ }
+ solderPanel(f);
+ $('lookup').hidden=!(f.step && !f.inference && f.appearanceSetting==='offline');
+ if(!$('lookup').hidden)sourceLabels();
+ partSources(f);
+ document.title=f.title+' · Atlas Render';change('counter',pad(cur+1)+' / '+pad(count));change('board',f.title);
+ change('badge',f.stage==='scene'?'SCENE ONLY':f.stage==='standard'?'FINAL  /  CYCLES':'PREVIEW  /  CYCLES');
+ change('name',label(f));change('picInfo',f.image?f.resolution.join(' × '):'');
+ $('pic').hidden=$('full').hidden=$('photo').disabled=!f.image;$('stub').hidden=!!f.image;
+ if(f.image){$('pic').src=f.image;$('pic').alt=f.title+' '+label(f);$('full').href=f.image}
+ [...$('reel').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===cur)));
+ const active=$('reel').children[cur];
+ if(active)$('reel').scrollLeft=active.offsetLeft-$('reel').offsetLeft-($('reel').clientWidth-active.offsetWidth)/2;
+ lines('metrics',[[tr('分辨率','Resolution'),f.image?f.resolution.join(' × ')+' px':'—'],[tr('采样上限','Sample limit'),f.image?f.samples:'—'],[tr('引擎','Engine'),'Blender '+f.engine+'  /  '+f.device]]);
+ if(f.step){stepDetails(f);return}
+ change('face',face(f)+'  /  '+f.finish+'  /  '+f.mask.toUpperCase());change('dims',f.geometry.join(' × ')+' mm');
+ $('stats').replaceChildren();
+ for(const [key,value] of [[tr('已装配','Fitted'),f.counts.fitted],[tr('空贴','DNP'),f.dnp.length],[tr('焊盘检查点','Pad checks'),f.probes]]){
+   const d=el('div','');d.className='stat';d.append(el('strong',value),el('small',key));$('stats').append(d)}
+ lines('population',[[tr('空贴位号','Unpopulated'),f.dnp.join(', ')||'—'],[tr('仅上锡','Solder only'),f.tin.join(', ')||'—'],[tr('孔 / 盖油过孔','Bores / tented vias'),f.counts.bores+' / '+f.counts.via_dimples]]);
+ $('links').replaceChildren();
+ for(const [name,href] of [['Blender',f.blend],[tr('装配数据','Assembly'),f.board],[tr('渲染记录','Render report'),f.report],[tr('文件校验','File hashes'),f.receipt]]){
+   const a=el('a',name);a.href=href;a.target='_blank';a.rel='noopener';$('links').append(a)}
+ change('alert',f.warnings.join('\n'));$('alert').hidden=!f.warnings.length;
+ const demo=f.sampleName+tr(' 是原创渲染样板。走线仅供展示，请勿投产。',' is an original rendering sample. The routing is illustrative. Do not fabricate.');
+ const caution=tr('外观预览，尺寸与装配请以工程资料复核。','Appearance preview. Check fit against your engineering data.');
+ change('notes',f.example?demo:[...f.notes,caution].join('\n'));
+ change('sig','GERBER  /  SHA-256  '+f.hash.slice(0,16).toUpperCase()+'…');$('sig').title=f.hash;
+}
+$('photo').onclick=e=>{
+ const f=frames[cur];if(!f.image)return;
+ const box=$('pic').getBoundingClientRect(),ratio=Math.min(box.width/f.resolution[0],box.height/f.resolution[1]);
+ const x=f.resolution[0]/2+(e.detail?e.clientX-box.left-box.width/2:0)/ratio, y=f.resolution[1]/2+(e.detail?e.clientY-box.top-box.height/2:0)/ratio;
+ const z=$('zoom');$('large').alt=f.title+' '+label(f);$('large').src=f.image;$('large').width=f.resolution[0];$('large').height=f.resolution[1];z.showModal();
+ z.scrollTo(x-z.clientWidth/2,y-z.clientHeight/2);
+};
+$('zoom').onclick=()=>$('zoom').close();
+$('lang').onclick=()=>{en=!en;nav();show(cur)};
+$('prev').onclick=()=>show(cur-1);$('next').onclick=()=>show(cur+1);
+document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||$('zoom').open||$('locate').open)return;
+const next={ArrowRight:cur+1,ArrowLeft:cur-1,Home:0,End:count-1}[e.key];if(typeof next==='number'){e.preventDefault();show(next)}});
+nav();show(0);
+</script>
+</body>
+</html>

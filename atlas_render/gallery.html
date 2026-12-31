@@ -54,7 +54,7 @@ dl{margin:0;display:grid;gap:7px;font-size:13px}
 #links{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:13px;color:#c8e8e5}
 #links a,.new{display:inline-flex;gap:5px;align-items:baseline}
 #links a:after,.new:after{content:'↗';color:#80b09f}
-#alert{font-size:13px;color:#ffd48f;margin-bottom:12px}
+#alert{font-size:13px;color:#ffd48f;margin-bottom:12px;white-space:pre-line;overflow-wrap:anywhere}
 #notes{font-size:13px;color:var(--dim);margin:0;white-space:pre-line}
 footer{padding:15px 0 23px;margin-top:20px;border-top:1px solid var(--divider);flex-wrap:wrap}
 #zoom{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:none;padding:0;background:#0c1114;overflow:auto;overscroll-behavior:contain}
@@ -69,6 +69,46 @@ aside{display:grid;grid-template-columns:1fr 1fr;gap:16px}#titleblock,.section:l
 .section:first-of-type{margin-top:0}.section{padding:12px 0}.stat strong{font-size:21px}
 #face{margin-bottom:7px}}
 @media(max-width:580px){aside{display:block}.section:first-of-type{margin-top:16px}.version{display:none}#picInfo{display:none}.row{gap:9px}.picbar .icon{width:29px;height:29px}.picbar{gap:6px}.new{font-size:12px}.micro{font-size:11px}h1{margin-top:6px}.minor{font-size:11px}#reel{gap:10px}header .minor{display:none}}
+#lookup{--ink:#9cf4d5;margin:0 0 14px;position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:14px;align-items:center;padding:15px 19px 16px;background:#142927;border:1px solid #30534b;border-radius:9px;color:#edf8f5}
+#lookup .mark{align-self:start;display:block;width:26px;height:26px;color:var(--ink);margin-top:0}
+#lookup h2{font-size:17px;line-height:24px;font-weight:640;letter-spacing:.08px;margin:0}
+#lookup p{color:#c0d6d0;font-size:14px;line-height:21px;margin:4px 0 0}
+#lookup b{color:var(--ink);font-weight:600;white-space:nowrap}
+#how{align-items:center;display:inline-flex;gap:7px;min-height:38px;padding:0 11px 0 13px;border:1px solid #477369;border-radius:6px;color:var(--ink);font-size:13.5px;font-weight:540;white-space:nowrap}
+#how:is(:focus-visible,:hover,[aria-expanded="true"]){background:#204039;border-color:#75b5a4;color:#cbffef}
+#how svg{width:15px;height:15px}
+#how[aria-expanded="true"] svg{transform:rotate(180deg)}
+#lookup #directions{grid-column:2/-1;padding-top:10px;border-top:1px solid #31524a;margin-top:13px}
+#directions p:first-child{margin:0}
+#directions strong{color:#f0faf7}
+#directions code{font:13px var(--mono);padding:.08em .28em;background:#101e1d;border-radius:3px;white-space:nowrap}
+@media(max-width:1100px) and (min-width:901px), (max-width:760px){#lookup{gap:10px;padding:13px 14px;grid-template-columns:23px minmax(0,1fr) auto}#lookup .mark{width:22px;height:22px}#lookup h2{font-size:16px}#lookup p{font-size:13.5px}}
+@media(max-width:600px){#lookup{grid-template-columns:21px minmax(0,1fr);gap:7px 10px;padding:14px 14px 10px;margin-bottom:12px}#lookup .mark{width:21px;height:21px}#lookup h2{font-size:16px}#how{grid-column:2/3;justify-self:start;min-height:34px;padding:0;border:0;font-size:14px}#lookup #directions{margin-top:1px;grid-column:1/-1;padding-bottom:5px}#lookup p{margin-top:6px;line-height:1.6}}
+#lookupTitle span{display:inline-block}#directions p:nth-child(3){margin-top:12px}#lookupText b{margin:0 .16em}#lookupTitle{text-wrap:balance}#lookupText{text-wrap:pretty}
+#sources{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
+#sources summary{color:var(--accent);cursor:pointer;line-height:24px}
+#sources p{color:var(--dim,#b7c8d0);margin:8px 0;font-size:13px;line-height:1.55}
+#sources article{margin-top:10px}
+#sources article strong{font:600 12.5px/1.6 var(--mono)}
+#sources article div{display:flex;flex-wrap:wrap;gap:2px 14px;padding-top:2px}
+#sources article a{font-size:13px;line-height:24px}
+#inspectLaunch{width:100%;margin:5px 0 3px;display:flex;align-items:center;justify-content:space-between;padding:10px 12px;gap:10px;border:1px solid #31584c;border-radius:7px;background:#142621;color:#a2f3d8;font-size:14px;font-weight:600;line-height:1.4;cursor:pointer}
+#inspectLaunch.warn{background:#282116;border-color:#685334;color:#ffd599}
+#evidence{margin:0 0 14px;color:#ffe0ac;background:#282118;border:1px solid #655237;border-radius:8px;padding:13px 16px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+#locate{padding:0;width:min(1000px,96vw);max-width:none;max-height:95dvh;color:var(--fg,#f1f6f5);background:#11191d;border:1px solid #39535a;border-radius:10px}
+#locate::backdrop{background:#030709ce}
+#locate .tools{display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:13px}
+#locate select,#locate button{color:#d9ece7;border:1px solid #405054;background:#162327;border-radius:6px;min-height:36px;cursor:pointer;font:inherit;font-size:14px;min-width:0;padding:4px 10px;max-width:100%}
+#entry{flex:1 1 240px}
+#loupe{position:relative;width:100%;height:clamp(150px,55dvh,580px);overflow:hidden;background:#0b1013}
+#detailPhoto{position:absolute;max-width:none;top:50%;left:50%;pointer-events:none}
+#loupe::after{content:"";height:82px;width:82px;border-radius:50%;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid #a4ffe2;box-shadow:0 0 0 1px #11211ecc,0 0 0 2000px #0002;pointer-events:none}
+#loupe.clear::after{display:none}
+#located{font:13px/1.5 var(--mono);color:var(--accent);overflow-wrap:anywhere}
+#position{font:12px/1.4 var(--mono);color:var(--dim)}
+#locate p{font-size:13px;color:#afc2c7;margin:0;padding:0 14px 13px;overflow-wrap:anywhere}
+#locate button:hover,#inspectLaunch:hover{border-color:#92f5d3}
+@media(max-width:600px){#locate .tools{gap:6px;padding:10px}#entry{order:3;flex:1 1 100%}#loupe{height:44dvh}}
 </style>
 </head>
 <body>
@@ -77,6 +117,13 @@ aside{display:grid;grid-template-columns:1fr 1fr;gap:16px}#titleblock,.section:l
 <div class="row"><span class="minor">PCB &nbsp; / &nbsp; CYCLES</span><button id="lang">EN</button></div></header>
 <main>
 <section class="stage">
+<section id="lookup" hidden aria-labelledby="lookupTitle">
+<svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M9.5 4.7A7 7 0 0 1 19 11.3a4.15 4.15 0 0 1 2.5 6.25M6.65 7A6.9 6.9 0 0 0 5 10a4.6 4.6 0 0 0 .65 9.15H18"/></svg>
+<div><h2 id="lookupTitle"></h2><p id="lookupText"></p></div>
+<button type="button" aria-expanded="false" aria-controls="directions" id="how"><span id="howText"></span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg></button>
+<div id="directions" hidden></div>
+</section>
+<div id="evidence" hidden></div>
 <button id="photo"><img id="pic" alt=""><span id="stub" hidden></span></button>
 <div class="picbar"><div class="row" aria-live="polite"><span class="counter" id="counter"></span><span id="name"></span><span id="picInfo" class="minor"></span></div>
 <div class="row"><a class="new" id="full" target="_blank" rel="noopener"></a><button id="prev" class="icon">←</button><button id="next" class="icon">→</button></div></div>
@@ -84,7 +131,7 @@ aside{display:grid;grid-template-columns:1fr 1fr;gap:16px}#titleblock,.section:l
 </section>
 <aside>
 <div id="titleblock"><div class="kicker" id="badge"></div><h1 id="board"></h1><p id="face"></p><p id="dims"></p></div>
-<section class="section"><h2 id="assembly"></h2><div class="stats" id="stats"></div><dl id="population"></dl></section>
+<section class="section"><h2 id="assembly"></h2><div class="stats" id="stats"></div><dl id="population"></dl><button id="inspectLaunch" type="button" aria-haspopup="dialog" hidden><span id="inspectTitle"></span><span id="inspectCount"></span></button><details id="sources" hidden></details></section>
 <section class="section"><h2 id="render"></h2><dl id="metrics"></dl></section>
 <section class="section"><h2 id="source"></h2><div id="links"></div></section>
 <section class="section"><div id="alert"></div><p id="notes"></p></section>
@@ -93,17 +140,25 @@ aside{display:grid;grid-template-columns:1fr 1fr;gap:16px}#titleblock,.section:l
 <footer><span id="hint"></span><span id="sig" class="micro"></span></footer>
 </div>
 <dialog id="zoom"><img id="large" alt=""><button id="close" class="icon">×</button></dialog>
+<dialog id="locate" aria-labelledby="located">
+<div class="tools"><select id="filter"></select><select id="entry"></select><button id="exitInspect">×</button></div>
+<div id="loupe"><img id="detailPhoto" alt=""></div>
+<div class="tools"><div><div id="located" aria-live="polite"></div><div id="position"></div></div>
+<div class="row"><button id="pinToggle" aria-pressed="true"></button><button id="inPrev">←</button><button id="inNext">→</button></div></div>
+<p id="projectionNote"></p>
+</dialog>
 <script>
 'use strict';
 const frames=__FRAMES__;
 const $=s=>document.getElementById(s), count=frames.length, pad=n=>String(n).padStart(2,'0');
-let en=false,cur=0;
+let en=location.hash==='#en',cur=0;
 function tr(zh,eng){return en?eng:zh}
 function change(id,text){$(id).textContent=text}
 function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
 function face(f){return f.face==='bare'?tr(f.side==='bottom'?'底面裸板':'顶面裸板',f.side==='bottom'?'Bare underside':'Bare PCB'):f.face==='bottom'?tr('底面','Bottom'):tr('正面','Top')}
 function angle(f){return ({hero:tr('斜视','Hero'),flat:tr('俯视','Plan'),scene:tr('场景','Scene')})[f.shot]||(f.shot.startsWith('@')?f.shot.slice(1)+tr(' 特写',' macro'):f.shot)}
-function label(f){return face(f)+' · '+angle(f)}
+function mode(f){return ({basic:tr('基础','Basic'),enhanced:tr('增强','Enhanced'),fine:tr('精细','Fine')})[f.shot]}
+function label(f){return face(f)+' · '+(f.step?mode(f):angle(f))}
 function lines(id,rows){const box=$(id);box.replaceChildren();for(const [key,value] of rows){const d=el('div','');d.className='line';d.append(el('dt',key),el('dd',value));box.append(d)}}
 function nav(){
  document.documentElement.lang=en?'en':'zh-Hans';
@@ -117,30 +172,196 @@ function nav(){
  $('reel').replaceChildren();
  frames.forEach((f,i)=>{const b=el('button','');if(f.image){const im=new Image();im.alt='';im.src=f.image;b.append(im)}else{const blank=el('span','3D');blank.className='blank';b.append(blank)}
  b.append(el('span',label(f)));b.title=f.title+'  /  '+label(f);b.addEventListener('click',()=>show(i));$('reel').append(b)});
- if(count===1){$('prev').hidden=$('next').hidden=$('reel').hidden=true;change('hint',tr('外观预览','Appearance preview'))}
+ if(count===1){$('prev').hidden=$('next').hidden=$('reel').hidden=true;change('hint',tr('点击大图看原尺寸　·　Esc 退出','Click image for full size   /   Esc to return'))}
+}
+function sourceLabels(){
+ $('lookupTitle').innerHTML=tr('本次仅用本地资料，<wbr><span>部分器件丝印或顶标为示意</span>','Local data only · Some component markings are illustrative');
+ $('lookupText').innerHTML=tr('开启<b>联网查询</b>，结合原厂手册和国内外主流分销商的实物图，有助于还原器件细节。','Use <b>online lookup</b> and compare manufacturer documentation with photos from leading distributors worldwide for more accurate component details.');
+ change('howText',$('directions').hidden?tr('如何查询','How to check'):tr('收起说明','Show less'));
+ $('directions').innerHTML=tr(
+  '<p><strong>自动查询</strong>　优先用缓存，按需查询立创商城商品图和匹配的 TI 原厂顶标。</p>'+
+  '<p>在「外观」中选「联网查询」后重新渲染。命令行去掉 <code>--offline</code>，使用 <code>--appearance auto</code>。</p>'+
+  '<p><strong>多渠道核对</strong>　可让联网助手按完整料号和封装查原厂手册，再比对立创商城、DigiKey、Mouser 等渠道的实物图。通用配图不能证明实际顶标。</p>',
+  '<p><strong>Automatic lookup</strong>　Atlas Render checks LCSC product photos and TI marking reports for matching parts.</p>'+
+  '<p>Select 联网查询 (Online lookup) under 外观 (Appearance) and render again. On the command line, remove <code>--offline</code> and use <code>--appearance auto</code>.</p>'+
+  '<p><strong>Cross-check other sources</strong>　A web-enabled assistant can use the exact part number and package to compare manufacturer marking guides with photos from LCSC, DigiKey, Mouser and other distributors. Generic product images cannot confirm a marking.</p>');
+}
+$('how').onclick=()=>{$('directions').hidden=!$('directions').hidden;$('how').setAttribute('aria-expanded',String(!$('directions').hidden));sourceLabels()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('zoom').open&&!$('directions').hidden){$('how').click();$('how').focus();}});
+
+function partSources(f){
+ const panel=$('sources'),rows=f.appearanceSetting==='auto'?f.reviewParts:undefined;
+ panel.hidden=!rows?.length;
+ panel.replaceChildren();
+ if(panel.hidden){panel.open=false;return}
+ panel.append(el('summary',tr('核对器件资料','Check part references')+' · '+rows.length),
+  el('p',tr('按完整料号核对封装和顶标。点击链接才会打开外部网站，分销商的通用配图仅供参考。','Check the exact part and package. Links open external sites on click. Generic distributor photos cannot confirm markings.')));
+ for(const row of rows){
+  const box=el('article',''),links=el('div','');
+  box.append(el('strong',row.refs.join(', ')+' · '+row.mpn),links);
+  const urls=[[tr('原厂','Manufacturer'),row.maker],[tr('立创商城','LCSC'),row.lcsc],
+   ['DigiKey',row.digikey],['Mouser',row.mouser]];
+  for(const [name,href] of urls){
+   if(!href||new URL(href).protocol!=='https:')continue;
+   const link=el('a',name+' ↗');link.href=href;link.target='_blank';link.rel='noopener noreferrer';links.append(link);
+  }
+  panel.append(box);
+ }
+}
+const reviewReason={
+ 'meniscus':['贴片焊点','Surface fillet'],'formed':['成形引脚','Formed lead'],
+ 'contour':['异形固定脚','Contoured foot'],'bottom-termination':['底部端子','Bottom termination'],
+ 'wettable-flank':['可润湿侧翼','Wettable flank'],'unpopulated':['已确认空贴','Confirmed DNP'],
+ 'no-step-model':['飞针有位号，缺少模型','No STEP model for probe reference'],
+ 'no-terminal':['未匹配金属脚','No matching metal foot'],
+ 'weak-overlap':['开口重叠不足','Insufficient stencil overlap'],'no-stencil':['接触处无钢网开口','No stencil aperture'],
+ 'ambiguous-owner':['多个可能归属','Ambiguous owner'],'no-metadata':['装配信息不足','Insufficient metadata'],
+ 'no-exposed-pad':['未匹配开窗铜面','No exposed pad'],'insufficient-overlap':['铜面重合不足','Insufficient copper overlap'],
+ 'narrow-or-split':['铜面过窄或分离','Narrow or split pad'],'profile-unavailable':['仅保留平面锡','Flat solder only'],
+ 'disconnected':['未确认端子接触','Unconfirmed contact'],'penetrating-pin':['通孔焊点','Through-hole fillet'],
+ 'multiple-feet':['同一开口内有多个接触面','Multiple contacts in one aperture'],
+ 'multiple-pins':['引脚冲突','Conflicting pins'],'no-annulus':['铜环不连续','Incomplete annulus'],
+ 'disabled':['已关闭通孔焊点','Through-hole fillets disabled'],
+ 'incompatible-section':['引脚截面不符','Incompatible pin section'],'unstable-section':['无法确认根部轮廓','Uncertain pin profile'],
+ 'open':['开孔','Open via'],'tented':['阻焊盖孔','Tented via'],'ink-plugged':['油墨塞孔','Ink-plugged via'],
+ 'copper-capped':['填孔盖铜','Copper-capped via'],'auto':['按钻孔和阻焊层显示','Drill and mask only']
+};
+const review=r=>['review','flat','dry','unknown','bare'].includes(r.state);
+const why=r=>reviewReason[r.why]?.[en?1:0]||r.why||'';
+let locatedRows=[];
+function solderPanel(f){
+ const rows=f.inspection||[],n=rows.filter(review).length,info=f.inference;
+ $('inspectLaunch').hidden=!rows.length;
+ $('inspectLaunch').classList.toggle('warn',n>0);
+ change('inspectTitle',tr('查看焊点与过孔','Inspect solder and vias'));
+ change('inspectCount',(n?n+tr(' 处待核对',' to review'):rows.length+tr(' 个位置',' locations'))+' ↗');
+ $('evidence').hidden=!info;
+ if(info)change('evidence',tr('辅助重建 · 仅供预览。按 STEP 模型显示，实装、空贴和料号未确认。','Assisted preview · STEP models only. Population, DNP and part numbers are unconfirmed.')+
+   (info.matched?' '+info.matched+tr(' 个位号有飞针位置佐证。',' references have supporting probe positions.'):'')+
+   (info.unmodelled.length?' '+tr('缺少模型的位号有 ','No model for ')+info.unmodelled.slice(0,16).join(', ')+(info.unmodelled.length>16?'…':''):''));
+}
+function locate(i){
+ if(!locatedRows.length)return;
+ const j=(i+locatedRows.length)%locatedRows.length,r=locatedRows[j],f=frames[cur];
+ $('entry').selectedIndex=j;
+ const text=(r.refs.join(', ')||r.kind.toUpperCase())+' · '+why(r);
+ const position=f.sample?tr('示例图','Sample image'):'X '+r.xy[0].toFixed(3)+'  Y '+r.xy[1].toFixed(3)+' mm';
+ change('located',text);
+ change('position',(j+1)+' / '+locatedRows.length+'   ·   '+position);
+ const pic=$('detailPhoto');
+ pic.alt=text;pic.src=f.image;
+ pic.style.width=f.resolution[0]*(innerWidth<650?2:3)+'px';
+ pic.style.transform='translate('+(-r.uv[0]*100)+'%,'+(-r.uv[1]*100)+'%)';
+}
+function selectGroup(){
+ const type=$('filter').value;
+ locatedRows=frames[cur].inspection.filter(r=>type==='all'||(type==='review'?review(r):r.kind===type));
+ $('entry').replaceChildren(...locatedRows.map((r,i)=>new Option((r.refs.join(', ')||r.kind.toUpperCase())+
+  (r.number?' · #'+r.number:'')+' · '+why(r),String(i))));
+ locate(0);
+}
+$('inspectLaunch').onclick=()=>{
+ const rows=frames[cur].inspection;
+ const choices=[['review',tr('待核对','Review'),rows.filter(review)],['all',tr('全部','All'),rows],
+  ...['smt','tht','via'].map(k=>[k,k==='via'?tr('盘中孔','Via in pad'):k.toUpperCase(),rows.filter(r=>r.kind===k)])];
+ $('filter').replaceChildren(...choices.filter(q=>q[2].length).map(([k,t,list])=>new Option(t+' · '+list.length,k)));
+ for(const [id,zh,eng] of [['entry','选择位置','Choose a location'],['filter','类别','Filter'],['inPrev','上一处','Previous location'],['inNext','下一处','Next location'],['exitInspect','关闭','Close']]){
+   $(id).setAttribute('aria-label',tr(zh,eng));
+ }
+ change('pinToggle',tr('定位圈','Target'));
+ change('projectionNote',frames[cur].sample?
+   tr('定位圈标出成图中的投影位置。被封装挡住的部分需在场景中查看。','The target marks the projected position. Inspect hidden features in the scene.'):
+   tr('顶视坐标投影到当前视角。放大原图不会显示被封装挡住的部分。','Top-view coordinates projected onto this view. Hidden features remain occluded.'));
+ $('loupe').classList.remove('clear');$('pinToggle').setAttribute('aria-pressed','true');
+ selectGroup();$('locate').showModal();
+};
+$('pinToggle').onclick=()=>$('pinToggle').setAttribute('aria-pressed',String(!$('loupe').classList.toggle('clear')));
+$('filter').onchange=selectGroup;$('entry').onchange=()=>locate($('entry').selectedIndex);
+$('inPrev').onclick=()=>locate($('entry').selectedIndex-1);
+$('inNext').onclick=()=>locate($('entry').selectedIndex+1);
+$('exitInspect').onclick=()=>$('locate').close();
+$('locate').addEventListener('keydown',e=>{
+ if(e.target.tagName==='SELECT')return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();locate($('entry').selectedIndex+(e.key==='ArrowRight'?1:-1))}
+});
+function stepWarnings(f){
+ const lines=[];
+ for(const note of f.warnings){
+  // The bilingual assisted-preview banner already lists these references.
+  if(f.inference && (note.startsWith('辅助重建仅供外观预览。') ||
+     (f.inference.unmodelled.length<=16 && note.startsWith('飞针有记录但所选面无模型，'))))continue;
+  if(!en){lines.push(note);continue}
+  lines.push(note
+   .replace(/^飞针有记录但所选面无模型，保留原始焊盘 (.+?)(?: 等 \d+ 项)?$/,'No STEP model on this side. Original pads retained for $1.')
+   .replace(/^(\d+) 个位号只有 STEP 几何，未得到飞针交叉核对$/,'References with STEP geometry only, without probe confirmation: $1.')
+   .replace(/^部分接触面缺少可确认的立体焊点，请核对钢网和引脚 (.+)$/,'Some contacts lack a confirmed fillet. Check the stencil and pins for $1.')
+   .replace(/^未匹配立体焊点，仅保留原始表面 (.+)$/,'No confirmed fillets. Original surfaces retained for $1.')
+   .replace(/^(\d+) 个开口对应的位号缺少 STEP 模型，保留钢网外观$/,'Apertures without a STEP model: $1. Stencil retained.')
+   .replace(/^(\d+) 个开口无法确认归属，保留钢网外观$/,'Unassigned apertures: $1. Stencil retained.')
+   .replace(/^(\d+) 个开口仅显示平面焊料，请检查引脚和露铜范围$/,'Flat solder only at $1 apertures. Check the pins and exposed copper.')
+   .replace(/^(\d+) 个通孔无法确认引脚截面或铜环，未生成锡脚$/,'Through-holes without fillets: $1. Check the pin cross-section and copper ring.')
+   .replace(/^空贴位缺少可确认的焊盘，保留钢网外观 (.+)$/,'No confirmed DNP pads. Stencil retained for $1.')
+   .replace(/^空贴和实装接触面重叠，冲突开口保留焊料$/,'DNP and fitted contacts overlap. Solder retained at conflicting openings.'))
+ }
+ change('alert',lines.join('\n'));$('alert').hidden=!lines.length;
+}
+function stepDetails(f){
+ change('face',face(f)+'  /  '+mode(f)+'  /  '+f.mask.toUpperCase());
+ change('dims',tr('板厚 ','Thickness ')+f.thickness+' mm');
+ $('stats').replaceChildren();
+ const fine=f.shot==='fine';
+ const inferred=!!f.inference;
+ for(const [title,n] of [[inferred?tr('可见位号','Visible refs'):tr('实装位号','Fitted'),f.fitted],
+  [fine?tr('空贴','DNP'):tr('全板隐藏','Hidden on board'),inferred?'?':f.dnp.length],
+  [f.through?tr('贴片焊点','SMT joints'):tr('模拟焊点','Simulated joints'),f.joints],
+  [tr('通孔焊点','PTH joints'),f.through||null]]){
+   if(n==null)continue;
+   const d=el('div','');d.className='stat';d.append(el('strong',n),el('small',title));$('stats').append(d);
+ }
+ const marks=Object.entries(f.marks);
+ lines('population',[[fine?tr('空贴位号','Unpopulated'):tr('全板隐藏位号','Hidden refs (board)'),inferred?tr('未知','Unknown'):f.dnp.join(', ')||'—'],
+   [tr('器件顶标','Markings'),marks.slice(0,5).map(([ref,value])=>ref+' · '+value).join('   /   ')+(marks.length>5?' …':'')||'—']]);
+ $('links').replaceChildren();
+ const links=f.sample?[[tr('对比三种模式','Compare modes'),en?'workflow.html#en':'workflow.html'],[tr('打开原图','Full image'),f.image]]:
+   [['Blender',f.blend],[tr('装配记录','Manifest'),f.board],[tr('渲染记录','Render report'),f.report],[tr('分享图片 ZIP','Image ZIP'),f.share]];
+ for(const [name,href] of links){const a=el('a',name);a.href=href;a.target='_blank';a.rel='noopener';$('links').append(a)}
+ stepWarnings(f);
+ const caution=fine?tr('焊点和顶标为模拟效果。请以装配资料和实物为准。','Solder and markings are simulated. Check the assembly files and physical parts.'):tr('此模式未用贴片坐标表核对实装数量。','Fitted counts require a matching placement file.');
+ change('notes',[$('lookup').hidden && f.appearanceNote?.[en?1:0],caution].filter(Boolean).join('\n'));
+ change('sig','STEP  /  SHA-256  '+f.hash.slice(0,16).toUpperCase()+'…');$('sig').title=f.hash;
 }
 function show(index){
+ const previous=cur;
  cur=(index+count)%count;
  const f=frames[cur];
+ if(previous!==cur){
+  $('directions').hidden=true;$('how').setAttribute('aria-expanded','false');
+  $('sources').open=false;
+ }
+ solderPanel(f);
+ $('lookup').hidden=!(f.step && !f.inference && f.appearanceSetting==='offline');
+ if(!$('lookup').hidden)sourceLabels();
+ partSources(f);
  document.title=f.title+' · Atlas Render';change('counter',pad(cur+1)+' / '+pad(count));change('board',f.title);
  change('badge',f.stage==='scene'?'SCENE ONLY':f.stage==='standard'?'FINAL  /  CYCLES':'PREVIEW  /  CYCLES');
  change('name',label(f));change('picInfo',f.image?f.resolution.join(' × '):'');
- change('face',face(f)+'  /  '+f.finish+'  /  '+f.mask.toUpperCase());change('dims',f.geometry.join(' × ')+' mm');
  $('pic').hidden=$('full').hidden=$('photo').disabled=!f.image;$('stub').hidden=!!f.image;
  if(f.image){$('pic').src=f.image;$('pic').alt=f.title+' '+label(f);$('full').href=f.image}
  [...$('reel').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===cur)));
  const active=$('reel').children[cur];
  if(active)$('reel').scrollLeft=active.offsetLeft-$('reel').offsetLeft-($('reel').clientWidth-active.offsetWidth)/2;
+ lines('metrics',[[tr('分辨率','Resolution'),f.image?f.resolution.join(' × ')+' px':'—'],[tr('采样上限','Sample limit'),f.image?f.samples:'—'],[tr('引擎','Engine'),'Blender '+f.engine+'  /  '+f.device]]);
+ if(f.step){stepDetails(f);return}
+ change('face',face(f)+'  /  '+f.finish+'  /  '+f.mask.toUpperCase());change('dims',f.geometry.join(' × ')+' mm');
  $('stats').replaceChildren();
  for(const [key,value] of [[tr('已装配','Fitted'),f.counts.fitted],[tr('空贴','DNP'),f.dnp.length],[tr('焊盘检查点','Pad checks'),f.probes]]){
    const d=el('div','');d.className='stat';d.append(el('strong',value),el('small',key));$('stats').append(d)}
  lines('population',[[tr('空贴位号','Unpopulated'),f.dnp.join(', ')||'—'],[tr('仅上锡','Solder only'),f.tin.join(', ')||'—'],[tr('孔 / 盖油过孔','Bores / tented vias'),f.counts.bores+' / '+f.counts.via_dimples]]);
- lines('metrics',[[tr('分辨率','Resolution'),f.image?f.resolution.join(' × ')+' px':'—'],[tr('采样上限','Sample limit'),f.image?f.samples:'—'],[tr('引擎','Engine'),'Blender '+f.engine+'  /  '+f.device]]);
  $('links').replaceChildren();
  for(const [name,href] of [['Blender',f.blend],[tr('装配数据','Assembly'),f.board],[tr('渲染记录','Render report'),f.report],[tr('文件校验','File hashes'),f.receipt]]){
    const a=el('a',name);a.href=href;a.target='_blank';a.rel='noopener';$('links').append(a)}
  change('alert',f.warnings.join('\n'));$('alert').hidden=!f.warnings.length;
- const demo=tr('ARC 36 是原创渲染样板。走线仅供展示，请勿投产。','ARC 36 is an original rendering sample. The routing is illustrative. Do not fabricate.');
+ const demo=f.sampleName+tr(' 是原创渲染样板。走线仅供展示，请勿投产。',' is an original rendering sample. The routing is illustrative. Do not fabricate.');
  const caution=tr('外观预览，尺寸与装配请以工程资料复核。','Appearance preview. Check fit against your engineering data.');
  change('notes',f.example?demo:[...f.notes,caution].join('\n'));
  change('sig','GERBER  /  SHA-256  '+f.hash.slice(0,16).toUpperCase()+'…');$('sig').title=f.hash;
@@ -155,7 +376,7 @@ $('photo').onclick=e=>{
 $('zoom').onclick=()=>$('zoom').close();
 $('lang').onclick=()=>{en=!en;nav();show(cur)};
 $('prev').onclick=()=>show(cur-1);$('next').onclick=()=>show(cur+1);
-document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||$('zoom').open)return;
+document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||$('zoom').open||$('locate').open)return;
 const next={ArrowRight:cur+1,ArrowLeft:cur-1,Home:0,End:count-1}[e.key];if(typeof next==='number'){e.preventDefault();show(next)}});
 nav();show(0);
 </script>

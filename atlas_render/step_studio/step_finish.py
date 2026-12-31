@@ -68,7 +68,15 @@ def matte(p):
     if ref.startswith("Q") and color is None:
         return "leadplate" if large < 0.95 else "epoxy"
     neutral = bool(color and min(color) >= 0.36 and max(color) - min(color) < 0.085)
-    at_board = abs(p["hi"][2]) <= 0.075
+    at_board = abs(p["hi"][2] + p.get("seat_mm", 0)) <= 0.075001
+    if (
+        neutral
+        and max(color) < 0.96
+        and re.match(r"(?:SW|KEY|BTN|S|LED)\d", ref)
+        and p["hi"][2] >= -0.075001
+        and p["lo"][2] < 0.025
+    ):
+        return "stamped"
     if ref.startswith(("D", "Q")):
         if code == "ffffff" and a[2] < 0.01:
             return "package_print"
@@ -142,7 +150,7 @@ def fillet(rect):
     return (rings, faces)
 
 
-def legend_fill(triangles, hull):
+def legend_fill(triangles, hull, face=None):
     """Find a row of recessed CAD text on a flat mould without filling its index dot."""
     from shapely import get_parts, polygons, constrained_delaunay_triangles
 
@@ -156,19 +164,37 @@ def legend_fill(triangles, hull):
         return []
     # Ignore sliver gaps in tessellated planes. A single dimple, or a pair of
     # mould holes, must never be mistaken for a library package legend.
+    # A seam can connect a recess to the edge of one mesh island. Use the voids
+    # of the entire plane, keeping its outer edges and mould chamfers intact.
     holes = [
-        Polygon(r) for r in skin.interiors if 0.0005 * hull.area < Polygon(r).area < 0.09 * hull.area
+        p
+        for p in get_parts(flat.convex_hull.difference(flat))
+        if 0.001 < p.area < 0.09 * hull.area and p.distance(hull.boundary) > 0.003
     ]
+    if face is not None:
+        face["recesses"] = [
+            list(p.centroid.coords[0])
+            for p in holes
+            if 0.012 <= p.area <= 0.24 and 4 * np.pi * p.area > 0.92 * p.length**2
+        ]
     glyphs = [p for p in holes if 4 * np.pi * p.area < 0.73 * p.length**2]
-    if len(glyphs) < 3:
+    if not 3 <= len(glyphs) <= 256:
         return []
     row = union_all(glyphs).convex_hull
     if row.area > 0.40 * hull.area or row.area < 0.025 * hull.area:
         return []
-    # Include circular letters inside the row, but keep other holes intact.
-    fill = row.buffer(0.008, quad_segs=2).intersection(hull.buffer(-0.003))
+    # Do not bridge distant rows or cover a separate circular index within a row.
+    clusters = union_all([p.convex_hull.buffer(0.18, quad_segs=2) for p in glyphs])
+    patches = []
+    for group in get_parts(clusters):
+        members = [p for p in glyphs if group.intersects(p)]
+        if len(members) >= 3:
+            patches.append(union_all(members).convex_hull.buffer(0.008, quad_segs=2))
+    if not patches:
+        return []
+    fill = union_all(patches).intersection(hull.buffer(-0.003))
     for p in holes:
-        if not row.covers(p.centroid):
+        if 4 * np.pi * p.area >= 0.92 * p.length**2:
             fill = fill.difference(p.buffer(0.004))
     return [list(t.exterior.coords)[:3] for t in get_parts(constrained_delaunay_triangles(fill))]
 
@@ -217,15 +243,25 @@ def top_faces(parts, arrays, refs, physical=()):
             angle=a,
             coverage=hull.area / np.prod(wh),
         )
-        # Ignore isolated raised library lettering and polarity dots.
+        # A solid stamp may pass the triangle/height filters. Resolve shallow
+        # relief on the same body by footprint, independently of STEP order.
         prev = surfaces.get(ref)
-        if prev and (
-            prev["z"] > z + 0.004
-            or (abs(prev["z"] - z) <= 0.004 and np.prod(prev["wh"]) >= np.prod(wh))
-        ):
-            continue
-        if ref in physical and matte(p) == "epoxy" and area < 0.985 * hull.area:
-            patch = legend_fill(tri, hull)
+        if prev:
+            old, new = np.prod(prev["wh"]), np.prod(wh)
+            gap = abs(prev["z"] - z)
+            relief = (
+                ref in physical
+                and re.fullmatch(r"(?:U|IC|Q|D|R)\d+[A-Z]?", ref.upper())
+                and gap <= 0.04
+                and min(old, new) < 0.25 * max(old, new)
+                and np.linalg.norm(np.subtract(prev["xy"], item["xy"]))
+                < 0.5 * np.linalg.norm(prev["wh"] if old > new else wh)
+            )
+            prefer_area = gap <= 0.004 or relief
+            if (prefer_area and old >= new) or (not prefer_area and prev["z"] > z):
+                continue
+        if ref in physical and matte(p) == "epoxy" and area < 0.9995 * hull.area:
+            patch = legend_fill(tri, hull, item)
             if patch:
                 item["legend_fill"] = patch
         surfaces[ref] = item
@@ -286,7 +322,8 @@ def process(folder):
     plan = folder / "appearance.json"
     look = json.loads(plan.read_bytes()) if plan.exists() else {}
     labels = set(look.get("marks", {}))
-    auto = {r for r, meta in look.get("items", {}).items() if meta.get("basis") != "parts-file"}
+    # A manual label changes the text, not which face is physically printable.
+    physical = set(look.get("items", {})) | labels
     lenses = {r for r, meta in look.get("items", {}).items() if meta["family"] == "led"}
     if detailed:
         if __package__:
@@ -296,7 +333,14 @@ def process(folder):
             from reflow import module_feet
         info = json.loads((folder / "films.json").read_bytes())
         printable = set(info["marks"]) | {r for r in info["refs"] if re.fullmatch(r"Y\d+", r.upper())}
-        detail["faces"] = top_faces(desc["parts"], npz, printable | labels | lenses, auto)
+        detail["faces"] = top_faces(desc["parts"], npz, printable | labels | lenses, physical)
+        # Keep the CLI independent of NumPy/Shapely and avoid loading all solder meshes there.
+        measured = {
+            ref: dict({k: v for k, v in face.items() if k != "legend_fill"}, role=coats[face["key"]])
+            for ref, face in detail["faces"].items()
+            if ref in physical
+        }
+        (folder / "mark_faces.json").write_text(json.dumps(measured), "utf8")
         detail["module_bonds"] = list(
             module_feet(
                 desc["parts"],
@@ -307,7 +351,7 @@ def process(folder):
             )
         )
     elif labels or lenses:
-        detail["faces"] = top_faces(desc["parts"], npz, labels | lenses, auto)
+        detail["faces"] = top_faces(desc["parts"], npz, labels | lenses, physical)
     joints = detail["joints"]
     (folder / "finish.json").write_text(json.dumps(dict(roles=coats, **detail)), "utf8")
     print("roles", len(coats), "approximate menisci", len(joints), flush=True)

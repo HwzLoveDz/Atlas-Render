@@ -12,9 +12,10 @@ import numpy as np
 import shapely as sh
 
 if __package__:
-    from . import packages
+    from . import packages, wetting
 else:
     import packages
+    import wetting
 
 METALS = {
     "nickel",
@@ -30,36 +31,39 @@ METALS = {
 
 
 def feet(triangles, datum=0.0):
-    """Project the seating face and the lower edge of radiused/bent leads."""
-    z = -triangles[:, :, 2] - datum
-    low = float(z.min())
-    if low < -0.025 or low > 0.075:
-        return []
-    # A single colour group can include several leads and a separate lid.
-    # Do not project the mid-air heel of the entire lead onto the board.
-    xy = triangles[z.max(axis=1) <= low + 0.038, :, :2].astype(float)
-    if not len(xy):
-        return []
-    vec = xy[:, 1:] - xy[:, :1]
-    xy = xy[np.abs(np.linalg.det(vec)) > 1e-9]
-    footprint = sh.union_all(sh.polygons(xy), grid_size=0.0002)
-    return [g for g in sh.get_parts(footprint) if g.area > 0.002]
+    """Project independent seating faces, including unequal-height clips."""
+    return [foot for foot, _ in wetting.patches(triangles, datum)]
 
 
-def contacts(parts, arrays, classify):
+def contacts(parts, arrays, classify, *, levels=None):
     found = defaultdict(list)
     for p in parts:
         ref = p["names"][1].split("~", 1)[0]
         datum = p.get("seat_mm", 0.0)
-        if p["lo"][2] > 0.025 or p["hi"][2] + datum < -0.075 or classify(p) not in METALS:
+        if (
+            p["lo"][2] + datum > 0.025001
+            or p["hi"][2] + datum < -0.075001
+            or classify(p) not in METALS
+        ):
             continue
         key = p["key"]
-        found[ref].extend(feet(arrays[key + "v"][arrays[key + "f"]], datum))
-    return {
-        ref: [p for p in sh.get_parts(sh.union_all(groups, grid_size=0.0002)) if p.area > 0.002]
-        for ref, groups in found.items()
-        if groups
-    }
+        found[ref].extend(wetting.patches(arrays[key + "v"][arrays[key + "f"]], datum))
+    result = {}
+    for ref, groups in found.items():
+        if not groups:
+            continue
+        areas = [g for g, _ in groups]
+        joined = sh.union_all(areas, grid_size=0.0002)
+        result[ref] = [p for p in sh.get_parts(joined) if p.area > 0.002]
+        if levels is not None:
+            tree = sh.STRtree(areas)
+            for region in result[ref]:
+                levels[ref, region] = min(
+                    groups[j][1]
+                    for j in tree.query(region, predicate="intersects")
+                    if region.intersection(areas[j]).area > 1e-8
+                )
+    return result
 
 
 def passive_dnp(meta, table, top, hidden, fitted, apertures):
@@ -228,7 +232,9 @@ def meniscus(land, foot, lift, rise_mm, *, chip=False):
             for j in range(n):
                 a, b = (i - 1) * n + j, (i - 1) * n + (j + 1) % n
                 faces.append([a, a + n, b + n, b])
-    if clipped.interiors or not clipped.covers(sh.MultiPoint(np.vstack([start, end])).convex_hull):
+    if clipped.interiors or not clipped.covers(
+        sh.MultiPoint(np.vstack([start, end]) @ axes).convex_hull
+    ):
         return cut_surface(rings, faces, clipped, n)
     faces.append(list(reversed(range(i * n, (i + 1) * n))))
     faces.append(list(range(n)))
@@ -279,10 +285,14 @@ def match_windows(apertures, groups):
     return by_window
 
 
-def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None, silk=None):
+def finish(
+    pads, paste, meta, desc, arrays, table, classify, *, bodies=None, silk=None, through_joints=None
+):
     """Return the visible solder film and a list of visual joints for Fine."""
     apertures = [p for p in sh.get_parts(paste) if p.area > 1e-6]
-    fitted = contacts(desc["parts"], arrays, classify)
+    levels = {}
+    fitted = contacts(desc["parts"], arrays, classify, levels=levels)
+    top = desc.get("top", False)
     hidden = {
         r.upper(): v for r, v in contacts(desc.get("unpopulated", []), arrays, classify).items()
     }
@@ -296,6 +306,14 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None, sil
         if i not in active and len({r for r, _ in owners}) == 1:
             suppressed[owners[0][0]].append(i)
     omit = {i for indices in suppressed.values() for i in indices}
+    windows = wetting.ledger(apertures, active, dnp, omit, top) if table else []
+    if table and table.get("unmodelled_pins"):
+        pins = table["unmodelled_pins"]
+        tree = sh.STRtree([sh.Point((-1 if top else 1) * p["xy_mm"][0], p["xy_mm"][1]) for p in pins])
+        for row, window in zip(windows, apertures):
+            refs = sorted({pins[i]["ref"] for i in tree.query(window, predicate="covers")})
+            if row["state"] == "unknown" and refs:
+                row.update(refs=refs, reason="no-step-model")
     unmatched_dnp = set(meta.get("dnp", [])) - suppressed.keys()
     warnings = []
     if unmatched_dnp:
@@ -327,9 +345,14 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None, sil
             if ref not in meta["refs"]:
                 continue
             aperture = apertures[i]
-            foot = sh.union_all([p for _, p in owners])
-            if foot.geom_type != "Polygon":
-                foot = max(sh.get_parts(foot), key=lambda p: p.intersection(aperture).area)
+            row = windows[i]
+            foot = wetting.single_foot(owners, aperture, levels)
+            if foot is None:
+                row["reason"] = "multiple-feet"
+                continue
+            if len(owners) > 1:
+                row["nested_details"] = len(owners) - 1
+            row["reason"] = "no-exposed-pad"
             # Solder wets exposed Cu beyond the reduced stencil. Never let it
             # spread into an adjacent aperture or cover a drill.
             extra = min(0.122, 0.19 * sqrt(aperture.area))
@@ -347,6 +370,7 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None, sil
                 continue
             land = max(choices, key=lambda p: p.intersection(foot).area)
             if land.intersection(aperture).area < 0.51 * aperture.area:
+                row["reason"] = "insufficient-overlap"
                 continue
             visual.append(land)
             bounds = meta["bounds"][ref]
@@ -364,21 +388,70 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None, sil
             height = rise(ref, z, min(size), package, max(size) * 0.5)
             # Keep the rendered skirt inside the film even after CAM
             # tessellation (1 µm simplification, 0.2 µm coordinate grid).
+            row["reason"] = "narrow-or-split"
             inset = land.buffer(-0.0015, join_style="mitre")
             if inset.is_empty or inset.geom_type != "Polygon":
                 continue
-            shape = (
-                packages.formed_lead(ref, meta["refs"][ref], inset, foot, aperture, lift)
-                if bodies is not None
-                else None
+            contact = levels[ref, foot] + lift - datum
+            row["contact_z_mm"] = round(contact, 5)
+            row["reason"] = "profile-unavailable"
+            leadless = packages.leadless(package)
+            perimeter = (
+                leadless
+                and min(size) <= 0.60
+                and not foot.covers(sh.Point(meta["refs"][ref].get("xy", (0, 0))))
             )
-            if shape:
-                leads[ref] += 1
-            else:
-                shape = meniscus(
-                    inset, foot, lift, height, chip=bool(re.fullmatch("[RC][0-9]+", ref.upper()))
+            shape = None
+            profile = "formed"
+            if leadless:
+                # The ordinary terminal only wets on its underside. A visible
+                # side fillet requires an explicit, side-wettable package.
+                flank = perimeter and ref.upper() in table.get("process", {}).get(
+                    "wettable_flanks", []
                 )
+                profile = "wettable-flank" if flank else "bottom-termination"
+                climb = min(0.105, 0.45 * min(size)) if flank else min(0.028, 0.19 * min(size))
+                peak = max(0.052, contact + max(0.006, climb))
+                if perimeter and not flank:
+                    shape = packages.formed_lead(
+                        ref, meta["refs"][ref], inset, foot, aperture, contact
+                    )
+                if not shape or not wetting.meets(shape, foot, contact):
+                    shape = meniscus(inset, foot, contact, peak - contact)
+                if shape and not wetting.meets(shape, foot, contact):
+                    shape = None
+                if not shape:
+                    shape = wetting.contour(inset, foot, peak)
+                if shape and not wetting.meets(shape, foot, contact):
+                    row["reason"] = "disconnected"
+                    continue
+                if shape and perimeter:
+                    leads[ref] += 1
+            else:
+                if bodies is not None:
+                    shape = packages.formed_lead(ref, meta["refs"][ref], inset, foot, aperture, lift)
+                if shape:
+                    leads[ref] += 1
+                else:
+                    profile = "meniscus"
+                    foot_z = (
+                        contact
+                        if ref.upper().startswith(("SW", "KEY", "BTN"))
+                        else max(lift, contact + 0.012 - height)
+                    )
+                    if foot.area / np.prod(size) >= 0.65:
+                        shape = meniscus(
+                            inset,
+                            foot,
+                            foot_z,
+                            height,
+                            chip=bool(re.fullmatch("[RC][0-9]+", ref.upper())),
+                        )
+                    if not shape:
+                        profile = "contour"
+                        shape = wetting.contour(inset, foot, max(0.057, contact + height))
             if shape:
+                row.update(state="joint", profile=profile, reason="matched", joint=len(joints))
                 indices[ref].append((len(joints), inset, foot, aperture))
                 joints.append([ref, *shape])
                 counts[ref] += 1
@@ -393,6 +466,8 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None, sil
         if table.get("auto_indices") and silk is not None:
             legend = sh.STRtree(sh.get_parts(silk))
         for ref, assignments in indices.items():
+            if table.get("inferred"):
+                continue
             args = (ref, meta["refs"][ref], families[ref], arrays, assignments)
             if re.fullmatch(r"[CR]\d+", ref.upper()) and len(fitted[ref]) == 2:
                 result = packages.chip(*args, table)
@@ -419,13 +494,77 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None, sil
                 bodies.extend(pieces)
                 for idx, joint in refined.items():
                     joints[idx] = joint
+    through_report = dict(joint_count=0, holes=[], joints_by_ref={})
+    if table and through_joints is not None and meta.get("pth"):
+        if __package__:
+            from .through import build
+        else:
+            from through import build
+        holes = sorted(set(map(tuple, meta["pth"])) - set(map(tuple, meta.get("via", []))))
+        meshes, through_report = build(
+            desc["parts"],
+            arrays,
+            classify,
+            holes,
+            pads,
+            set(meta["refs"]),
+            desc["assembly"]["thickness_mm"],
+            top,
+            lifts=lifts,
+            enabled=table.get("process", {}).get("through_holes", True),
+        )
+        through_joints.extend(meshes)
+        uncertain = [
+            h
+            for h in through_report["holes"]
+            if h["refs"] and h["state"] not in ("joint", "disabled")
+        ]
+        if uncertain:
+            warnings.append(f"{len(uncertain)} 个通孔无法确认引脚截面或铜环，未生成锡脚")
     missing = set(meta.get("refs", {})) - counts.keys()
     # A hand-fitted connector may have no stencil apertures at all. If the
     # stencil does reach it, keep failed joint construction in diagnostics.
     touched = {ref.upper() for owners in active.values() for ref, _ in owners}
     hand = set(table.get("hand_fitted", ())) if table else set()
     manual = sorted(ref for ref in missing if ref.upper() in hand - touched)
-    missing = sorted(missing - set(manual))
+    disabled = {
+        ref
+        for h in through_report["holes"]
+        if h["state"] == "disabled"
+        for ref in h["refs"]
+        if ref.upper() not in touched
+    }
+    missing = sorted(missing - set(manual) - through_report["joints_by_ref"].keys() - disabled)
+    dry = []
+    matched = {(ref, foot) for owners in active.values() for ref, foot in owners}
+    if table:
+        for ref, regions in fitted.items():
+            if ref not in meta["refs"] or ref in manual:
+                continue
+            for foot in regions:
+                if (ref, foot) in matched or foot.intersection(pads).area < min(
+                    0.005, 0.25 * foot.area
+                ):
+                    continue
+                why = "weak-overlap" if foot.intersection(paste).area > 1e-6 else "no-stencil"
+                dry.append(dict(refs=[ref], state="dry", reason=why, **wetting.location(foot, top)))
+        for row in windows:
+            if "joint" in row and row["refs"][0] in profiles:
+                ref = row["refs"][0]
+                if profiles[ref]["family"] != "qfn":
+                    row["package_profile"] = profiles[ref]["family"]
+                    row.pop("contact_z_mm", None)
+    partial = sorted(
+        {
+            ref
+            for entry in windows + dry
+            if entry["state"] in ("dry", "flat")
+            for ref in entry["refs"]
+            if ref in counts
+        }
+    )
+    if partial:
+        warnings.append("部分接触面缺少可确认的立体焊点，请核对钢网和引脚 " + ", ".join(partial))
     if missing:
         warnings.append("未匹配立体焊点，仅保留原始表面 " + ", ".join(missing))
     film = pads.intersection(sh.union_all(visual))
@@ -433,12 +572,21 @@ def finish(pads, paste, meta, desc, arrays, table, classify, *, bodies=None, sil
     if film.intersection(bare).area > 1e-6:
         raise ValueError("空贴位与可见焊料重叠，请核对装配表与钢网")
     flat = len(active) - len(joints) if table else 0
-    if flat or (table and len(active) + len(omit) < len(apertures)):
-        warnings.append(
-            f"实装开口有 {flat} 个仅显示平面焊料，另有 {len(apertures) - len(active) - len(omit)} 个开口无法确认归属"
-        )
+    if flat:
+        warnings.append(f"{flat} 个开口仅显示平面焊料，请检查引脚和露铜范围")
+    unknown = sum(row["state"] == "unknown" for row in windows)
+    missing_model = sum(row["reason"] == "no-step-model" for row in windows)
+    if missing_model:
+        warnings.append(f"{missing_model} 个开口对应的位号缺少 STEP 模型，保留钢网外观")
+    if unknown > missing_model:
+        warnings.append(f"{unknown - missing_model} 个开口无法确认归属，保留钢网外观")
     report = dict(
         apertures=len(apertures),
+        through=through_report,
+        windows=windows,
+        coordinates="top-view-mm",
+        dry_contacts=dry,
+        partial=partial,
         bare_dnp={r: len(idx) for r, idx in suppressed.items()},
         fitted_windows=len(active),
         unmatched_windows=len(apertures) - len(active) - len(omit),

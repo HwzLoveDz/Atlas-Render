@@ -133,13 +133,18 @@ def trim_mesh(vertices, faces, land):
         return v, f
 
 
+def leadless(package):
+    return bool(re.search(r"(?:QF[P]?N|DFN|(?:^|[-_ ])(?:W|V|T|U)?SON)(?=$|[^A-Z])", package.upper()))
+
+
 def formed_lead(ref, spec, land, foot, stencil, lift):
     """Join the stencil opening to the submerged region of a formed lead."""
     if "xy" not in spec or land.geom_type != "Polygon" or foot.geom_type != "Polygon":
         return
     package = spec["package"].upper()
     kind = ref.upper()
-    if not kind.startswith(("CN", "J", "Y", "X")) and not ("QFN" in package or "SOT" in package):
+    underside = leadless(package)
+    if not kind.startswith(("CN", "J", "Y", "X")) and "SOT" not in package and not underside:
         return
     # Choose width and depth from the *terminal*, not the STEP component
     # angle. Rotated and mirrored pairs therefore get the same toe.
@@ -153,7 +158,7 @@ def formed_lead(ref, spec, land, foot, stencil, lift):
     # On gull-wing packages the feet turn towards the body. Follow the
     # lead row, even when the seating patch is wider than its depth.
     axis = int(spans.argmax())
-    if "SOT" in package:
+    if "SOT" in package or underside:
         axis = int(np.argmax(np.abs(edge @ (toward * [-1, 1])) / spans))
     u = edge[axis] * [-1, 1] / spans[axis]
     if u @ toward < 0:
@@ -185,8 +190,10 @@ def formed_lead(ref, spec, land, foot, stencil, lift):
         else:
             depth, width, h = d * 0.925, w * 0.864, lift + (0.118 if w < 0.55 else 0.133)
             offset = -0.02 * d
-    elif "QFN" in package:
-        if w > 0.50 or d / w < 1.18:
+    elif underside:
+        # Use the lead-facing edge, including nearly square terminals.
+        # The seating height supplied here is measured for this contact.
+        if w > 0.50 or d < 0.10 or np.linalg.norm(toward) < 0.55 * max(w, d):
             return
         depth, width, h = d * 0.35, w * 0.875, lift + 0.095
         offset = 0.31 * d
@@ -216,6 +223,13 @@ def formed_lead(ref, spec, land, foot, stencil, lift):
 
     solid.solder_conn(ref, source, 0, 0, 0, (offset, 0), depth, width, None, h, emit=emit)
     v, f = out[0]
+    if underside:
+        # Preserve the toe where it meets the pad but taper the submerged
+        # end smoothly at the terminal. Do not model an extended side wall.
+        cap = max(0.008, min(0.045, 0.30 * min(w, d)))
+        shoulder = lift + 0.65 * cap
+        t = v[:, 2] - shoulder
+        v[:, 2] = np.where(t > 0, shoulder + 0.35 * cap * np.tanh(t / (0.35 * cap)), v[:, 2])
     if not region.covers(sh.MultiPoint(v[:, :2]).convex_hull):
         trimmed = trim_mesh(v, f, region)
         if not trimmed:
@@ -381,7 +395,7 @@ def standoff(ref, spec, bounds, metal_z=0.0):
     pkg = spec["package"].upper()
     if ref.upper().startswith(("J", "CN")):
         return max(0.0, 0.092 - metal_z - (0.003 if metal_z > 0.01 else 0.0))
-    if "QFN" in pkg:
+    if leadless(pkg):
         return 0.087
     if "SOT-323" in pkg:
         return 0.070

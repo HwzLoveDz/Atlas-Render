@@ -507,12 +507,7 @@ def finish_tops(details, info, mat, mesh, report):
             wh = np.minimum(wh, profile["dimensions_mm"][:2])
         elif "top_z_mm" in profile:
             z = profile["top_z_mm"]
-        elif (
-            face.get("legend_fill")
-            and category == "chip"
-            and item.get("basis") != "parts-file"
-            and not profile
-        ):
+        elif face.get("legend_fill") and category == "chip" and not profile:
             tris = np.asarray(face["legend_fill"], dtype=float)
             coords = tris.reshape(-1, 2)
             verts, ids = np.unique(coords, axis=0, return_inverse=True)
@@ -567,20 +562,31 @@ def finish_tops(details, info, mat, mesh, report):
         size = min(
             spec.get("size", 0.50), wh[0] * 0.85 / (hx * c + hy * s), wh[1] * 0.9 / (hx * s + hy * c)
         )
+        block = spec.get("block_mm")
         for i, line in enumerate(rows):
             curve = bpy.data.curves.new(ref + " mark", "FONT")
             curve.body = line
-            curve.align_x = "CENTER"
+            curve.align_x = "LEFT" if block else "CENTER"
             curve.align_y = "CENTER"
             curve.space_character = 1.13
             curve.size = size * (0.95 if i else 1.0)
+            if block:
+                curve.offset = -0.008 * size
             ob = bpy.data.objects.new(ref + " package marking", curve)
             ob["package_ref"] = ref
             ob["mark_basis"] = item.get("basis", "parts-file")
+            if i and "secondary_basis" in item:
+                ob["mark_basis"] = item["secondary_basis"]
             bpy.context.scene.collection.objects.link(ob)
-            y = ((row_count - 1) / 2 - i) * size * 0.882 - (0.062 * size if spec.get("bar") else 0)
-            x = 0.025 * size if spec.get("bar") else 0
-            x -= 0.34 * size * max(0, spec.get("reserved_columns", 0) - len(line))
+            if block:
+                x, top, pitch = block
+                y = top - i * pitch
+            else:
+                y = ((row_count - 1) / 2 - i) * size * 0.882 - (
+                    0.062 * size if spec.get("bar") else 0
+                )
+                x = 0.025 * size if spec.get("bar") else 0
+                x -= 0.34 * size * max(0, spec.get("reserved_columns", 0) - len(line))
             ob.location = (
                 *local_point(xy, rot, x, y),
                 z + 0.002,
@@ -588,7 +594,7 @@ def finish_tops(details, info, mat, mesh, report):
             ob.rotation_euler[2] = rot
             ob.scale.x = spec.get("aspect", 1.0)
             curve.materials.append(
-                mat["printWhite"]
+                mat.get("printWhite", mat["muted"])
                 if category == "resistor"
                 else mat["printDark"]
                 if category == "inductor" and item.get("tone") != "graphite"
@@ -596,6 +602,8 @@ def finish_tops(details, info, mat, mesh, report):
                 if category == "inductor"
                 else mat["laserMetal"]
                 if crystal
+                else mat["laserTrace" if i else "laserCode"]
+                if block
                 else mat["submark" if i else "mark" if spec.get("bar") else "muted"]
             )
         if spec.get("bar"):
@@ -634,4 +642,13 @@ def finish_tops(details, info, mat, mesh, report):
                 mesh,
             )
         report["marks"][ref] = txt
+        report.setdefault("mark_surfaces", {})[ref] = {
+            "key": face["key"],
+            "center_mm": list(xy),
+            "wh_mm": wh.tolist(),
+            "face_angle_deg": round(math.degrees(angle), 5),
+            "text_z_mm": float(z + 0.002),
+            "angle_deg": round(math.degrees(rot), 4),
+            "font_mm": round(float(size), 5),
+        }
     report["unprinted_marks"] = sorted(labels.keys() - report["marks"].keys())

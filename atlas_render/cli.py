@@ -282,10 +282,16 @@ def parser():
     for kind in ("demo", "render"):
         c = commands.add_parser(
             kind,
-            help="render ARC 36" if kind == "demo" else "render a job JSON and verify its outputs",
+            help="render FOC_Pocket2 (explicit --side selects the Gerber fixture)"
+            if kind == "demo"
+            else "render a job JSON and verify its outputs",
         )
         if kind == "demo":
-            c.add_argument("--side", choices=[*EXAMPLES, "all"], default="top")
+            c.add_argument(
+                "--side",
+                choices=[*EXAMPLES, "all"],
+                help="Select the Gerber test fixture instead of FOC_Pocket2",
+            )
         else:
             c.add_argument("job", type=Path)
         dest(c, kind == "render")
@@ -339,9 +345,33 @@ def parser():
     return p
 
 
+def demo_args(argv):
+    """Match the Start.cmd sample. Explicit Gerber views retain their original CLI."""
+    if (
+        not argv
+        or argv[0] != "demo"
+        or any(arg.split("=")[0] in {"--side", "--help", "-h"} for arg in argv[1:])
+    ):
+        return argv
+    sample = Path(sys.prefix).parent.parent / "samples" / "FOC_Pocket2"
+    return [
+        "step",
+        str(sample / "board.step"),
+        "--gerber",
+        str(sample / "fab.zip"),
+        "--bom",
+        str(sample / "bom.csv"),
+        "--cpl",
+        str(sample / "cpl.csv"),
+        "--quality",
+        "proof",
+        *argv[1:],
+    ]
+
+
 def main(argv=None):
     try:
-        opts = parser().parse_args(argv)
+        opts = parser().parse_args(demo_args(sys.argv[1:] if argv is None else argv))
         if hasattr(opts, "ev_bias") and (
             not -0.5 <= opts.ev_bias <= 0.5 or (opts.exposure == "off" and opts.ev_bias != 0)
         ):

@@ -27,6 +27,8 @@ def materials(mat, shaders):
         ledLens=sha("LED | clear epoxy, off", "f7f7f2", 0.125, 0, 8, 57, 0.0004, 0.035, 0.28),
         printDark=sha("Package | dark ink", "27272a", 0.56, 0.02),
         printWhite=sha("Package | white ink", "e4dfd1", 0.55, 0.018),
+        laserCode=sha("Laser | etched code", "76756b", 0.64, 0.01, 16, 53, 0.0016, 0.14, var=0.37),
+        laserTrace=sha("Laser | etched line", "67675f", 0.65, 0.01, 17, 49, 0.0015, 0.14, var=0.33),
         carrierDark=sha("Module | black solder mask", "1c1d22", 0.38, 0.04, 5, 33, 0.0014, 0.1, 0.17),
         carrierBlue=sha("Module | blue solder mask", "15336c", 0.38, 0.04, 5, 33, 0.0014, 0.1, 0.17),
         housingGreen=sha(
@@ -268,6 +270,42 @@ def switch_surfaces(verts, triangles, spec):
     return ids
 
 
+def stamp_vertices(verts, triangles, face):
+    """Return only detached shallow relief completely inside a verified legend patch."""
+    patches = face.get("legend_fill")
+    if not patches or len(patches) > 512:
+        return []
+    dz = verts[:, 2] - face["z"]
+    selected = dz > 0.0002
+    if not selected.any() or dz.max() > 0.025:
+        return []
+    # Text, the pin-1 mark and electrical leads can share a single mesh.
+    # Do not cut any connected group if it extends into the package or a lead.
+    for _ in range(16):
+        hit = selected[triangles]
+        boundary = hit.any(axis=1) & ~hit.all(axis=1)
+        if not boundary.any():
+            break
+        selected[triangles[boundary]] = True
+        if np.any(dz[selected] < -0.02):
+            return []
+    else:
+        return []
+    points = verts[selected, :2].astype(float)
+    if len(points) > 20000:
+        return []
+    inside = np.zeros(len(points), dtype=bool)
+    for a, b, c in np.asarray(patches):
+        edges = np.array([b - a, c - a])
+        if abs(np.linalg.det(edges)) < 1e-12:
+            continue
+        u, v = ((points - a) @ np.linalg.inv(edges)).T
+        inside |= (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1.000001)
+        if inside.all():
+            return np.flatnonzero(selected).tolist()
+    return []
+
+
 def apply(ob, verts, p, ref, role, mat, info, report, surface, plans):
     spec = plans["items"].get(ref, {})
     family = spec.get("family")
@@ -311,7 +349,6 @@ def apply(ob, verts, p, ref, role, mat, info, report, surface, plans):
     face = info.get(ref)
     if (
         ref in plans["marks"]
-        and spec.get("basis") != "parts-file"
         and face
         and role
         in (
@@ -332,6 +369,13 @@ def apply(ob, verts, p, ref, role, mat, info, report, surface, plans):
         triangles = np.asarray([q.vertices[:] for q in ob.data.polygons], dtype=int)
         if not len(triangles):
             return
+        if family == "chip" and (indices := stamp_vertices(verts, triangles, face)):
+            group = ob.vertex_groups.new(name="STEP | raised lettering")
+            group.add(indices, 1.0, "REPLACE")
+            modifier = ob.modifiers.new("Hide raised lettering", "MASK")
+            modifier.vertex_group = group.name
+            modifier.invert_vertex_group = True
+            entry.setdefault("masked_relief", {})[p["key"]] = len(indices)
         xy = verts[triangles, :2].mean(axis=1) - face["xy"]
         a = face["angle"]
         x, y = np.abs(xy @ np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])).T

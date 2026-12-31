@@ -64,15 +64,36 @@ def register(commands):
         "--appearance",
         choices=["auto", "offline", "source"],
         default="auto",
-        help="Auto: check public LCSC codes and matched TI order codes. Offline: cache and local rules. Source: skip automatic markings and materials.",
+        help="Online lookup (auto, default) checks the cache before querying LCSC and TI by public part number. The gallery offers additional distributor searches for matched parts. Offline uses only local data. Source skips automatic markings and materials.",
     )
     p.add_argument("--offline", action="store_true", help="Never query external component sources")
+    p.add_argument(
+        "--infer-assembly",
+        action="store_true",
+        help="Fine preview only · use named STEP groups and optional flying-probe evidence",
+    )
+    p.add_argument(
+        "--probe",
+        type=Path,
+        help="Explicit FlyingProbeTesting.json or IPC-D-356 for --infer-assembly",
+    )
+    p.add_argument("--process", type=Path, help="Fine · optional face-specific manufacturing JSON")
+    p.add_argument(
+        "--via-finish",
+        choices=("auto", "open", "tented", "ink-plugged", "copper-capped"),
+        default="auto",
+        help="Fine · VIA drills only. Specify a finish only when confirmed.",
+    )
     p.add_argument(
         "--check", action="store_true", help="Prepare and validate inputs without launching Blender."
     )
 
 
-def choose(gerber, bom, cpl, parts, mode):
+def choose(gerber, bom, cpl, parts, mode, infer=False):
+    if infer:
+        if not gerber or bom or cpl or parts or mode not in ("auto", "fine"):
+            raise ValueError("辅助重建仅用于 STEP + Gerber，不能混用 BOM、CPL、外观覆盖或其他模式")
+        return "fine"
     if (bom or cpl or parts) and not (gerber and bom and cpl):
         raise ValueError(
             "精细模式需要同版 Gerber ZIP、BOM CSV 和 CPL CSV。请补齐，或只传 STEP 与 Gerber。"
@@ -116,10 +137,18 @@ def assemble(opts, out, geo, studio, environment):
     if opts.azimuth is not None and not -360 <= opts.azimuth <= 360:
         raise ValueError("方位角范围为 -360 到 360 度")
     side = opts.side
-    mode = choose(opts.gerber, opts.bom, opts.cpl, opts.parts, opts.mode)
+    assisted = opts.infer_assembly
+    if opts.probe and not assisted:
+        raise ValueError("飞针文件仅与 --infer-assembly 一起使用")
+    mode = choose(opts.gerber, opts.bom, opts.cpl, opts.parts, opts.mode, assisted)
+    if (opts.process or opts.via_finish != "auto") and mode != "fine":
+        raise ValueError("工艺配置用于精细模式，请提供完整装配资料或明确启用辅助重建")
     if mode == "fine" and opts.dnp_bom:
         raise ValueError("精细档请只使用 --bom 和 --cpl，避免两份装配表冲突")
-    print(GUIDE[mode], flush=True)
+    print(
+        "精细 · 辅助重建预览，仅按可见模型显示，实装与空贴未知。" if assisted else GUIDE[mode],
+        flush=True,
+    )
     if not find_spec("OCP"):
         raise ValueError("缺少 STEP 读取器，请运行 Install.cmd --step。")
     files = {
@@ -128,7 +157,9 @@ def assemble(opts, out, geo, studio, environment):
         "bom": opts.bom,
         "dnp_bom": opts.dnp_bom,
         "cpl": opts.cpl,
+        "probe": opts.probe,
         "parts.json": opts.parts,
+        "process.json": opts.process,
     }
     for k, p in files.items():
         if p and not p.is_file():
@@ -144,14 +175,18 @@ def assemble(opts, out, geo, studio, environment):
         with zipfile.ZipFile(opts.gerber) as z:
             if sum(f.file_size for f in z.infolist()) > 256 * 1024**2:
                 raise ValueError("制板包解压后超过 256 MiB，请仅保留单板所需文件")
-            if side == "auto" and mode == "fine":
+            if side == "auto" and mode == "fine" and not assisted:
                 rows = [p["side"] for p in read(opts.cpl, "CPL")[0].values()]
                 if len(set(rows)) == 1 or len(available_sides(z)) == 2:
                     side = "top" if rows.count("T") > rows.count("B") else "bottom"
             if side != "auto" or len(available_sides(z)) < 2:
                 side, layer_files = check_layers(z, side)
     top = side == "top"
-    data = normalize(opts.bom, opts.cpl, opts.parts, "T" if top else "B") if mode == "fine" else None
+    data = (
+        normalize(opts.bom, opts.cpl, opts.parts, "T" if top else "B")
+        if mode == "fine" and not assisted
+        else None
+    )
 
     population = (
         data["bom"] if data else read(opts.dnp_bom, "BOM", optional=True)[0] if opts.dnp_bom else {}
@@ -171,6 +206,9 @@ def assemble(opts, out, geo, studio, environment):
         azimuth=opts.azimuth,
         elevation=opts.elevation,
         files=hashes,
+        title="FOC_Pocket2"
+        if opts.assembly.parts[-2:] == ("FOC_Pocket2", "board.step")
+        else opts.assembly.stem,
         quality=opts.quality,
         device=opts.device,
         palette=opts.palette,
@@ -217,13 +255,13 @@ def assemble(opts, out, geo, studio, environment):
             note = f"按 STEP 闭合边界重新剖分了 {len(repairs)} 个微小平面，原面积与网格面积见 assembly.retessellated_planes"
             receipt.setdefault("notes", []).append(note)
             print(note, flush=True)
-        if layout.get("ambiguous_refs") and population:
+        if layout.get("ambiguous_refs") and (population or assisted):
             raise ValueError(
                 "STEP 有重复实例位号，不能自动配对 BOM，请核对 " + str(layout["ambiguous_refs"])
             )
         if layout.get("unnamed_groups"):
             note = f"{layout['unnamed_groups']} 组无位号实体，仅保留几何，不推断物料"
-            if data:
+            if data or assisted:
                 raise ValueError(note + "。精细档请保留器件位号。")
             receipt.setdefault("notes", []).append(note)
             print(note, flush=True)
@@ -292,6 +330,17 @@ def assemble(opts, out, geo, studio, environment):
         receipt["suppressed"] = dropped
         receipt["population"] = "bom" if population else "as_exported"
         receipt["step_groups"] = len(parts)
+        if assisted:
+            from .infer import probe, reconstruct
+
+            source = probe(work / "fab.zip", opts.probe)
+            if opts.probe and sha(opts.probe) != hashes["probe"]:
+                raise ValueError("飞针文件已变更，请重新检查")
+            data, receipt["assembly_inference"] = reconstruct(parts, top, source)
+            population = data["bom"]
+            receipt["population"] = "inferred"
+            for note in data["notes"]:
+                print("提示 ·", note, flush=True)
         if data:
             visible = {
                 p["names"][1].split("~")[0]
@@ -305,6 +354,18 @@ def assemble(opts, out, geo, studio, environment):
             }
             data["warm_contacts"] = [lookup[k.upper()] for k in data.get("warm_contacts", [])]
             data["auto_indices"] = opts.appearance != "source"
+            if opts.process or opts.via_finish != "auto":
+                from . import process as process_spec, packages
+
+                config = process_spec.load(opts.process, opts.via_finish)
+                for ref in config["wettable_flanks"]:
+                    if (
+                        ref not in lookup
+                        or data["bom"][ref].get("fit") == "DNP"
+                        or not packages.leadless(data["bom"][ref]["package"])
+                    ):
+                        raise ValueError(f"位号 {ref} 未匹配所选面的 QFN / DFN 等底端子封装")
+                data["process"] = receipt["process"] = config
             dump("tables.json", data)
             receipt.update(excluded=data["excluded"], hand_fitted=data["hand_fitted"])
             receipt.setdefault("notes", []).extend(data["notes"])
@@ -321,6 +382,11 @@ def assemble(opts, out, geo, studio, environment):
                 raw_overlap=films["raw_overlap"],
                 plated_slot_paste_mm2=films["plated_slot_paste_mm2"],
             )
+            if films.get("via_in_pad"):
+                receipt["via_in_pad"] = films["via_in_pad"]
+            if "via_finishes" in films:
+                receipt["via_finishes"] = films["via_finishes"]
+                receipt["original_paste_overlap"] = films["original_paste_overlap"]
             if "substrate" in films:
                 receipt["substrate"] = films["substrate"]
             elif data:
@@ -359,14 +425,21 @@ def assemble(opts, out, geo, studio, environment):
         if setting == "auto" and (opts.offline or opts.check):
             setting = "offline"
         appearance = plan(parts, population, setting, data, receipt.get("reflow", {}).get("profiles"))
+        dump("appearance.json", appearance)
+        worker("step_finish.py", ".")
+        if data and setting != "source":
+            from .mark_layout import refine
+
+            measured = json.loads((work / "mark_faces.json").read_bytes())
+            refine(appearance, population, films, measured)
+            dump("appearance.json", appearance)
         receipt["appearance"] = appearance
         receipt["planned_marks"] = appearance["marks"]
-        dump("appearance.json", appearance)
+        label = {"auto": "联网查询", "offline": "仅用本地", "source": "仅按原资料"}[setting]
         print(
-            f"外观 · {setting} · 计划顶标 {len(appearance['marks'])} · 已匹配商品图 {appearance['images']} 种",
+            f"外观 · {label} ({setting}) · 计划顶标 {len(appearance['marks'])} · 已匹配商品图 {appearance['images']} 种",
             flush=True,
         )
-        worker("step_finish.py", ".")
         if not opts.check:
             dump("manifest.json", dict(receipt, files=inputs))
             print("[4/5] 建立材质，测光并渲染", flush=True)
@@ -415,11 +488,27 @@ def assemble(opts, out, geo, studio, environment):
                 z.write(work / "actual.png", "actual.png")
         print("[5/5] 写入核验记录", flush=True)
         dump("manifest.json", receipt)
+        if not opts.check:
+            from ..gallery import appearance_note, write_gallery
+
+            write_gallery([work], work / "index.html")
         out.mkdir(parents=True, exist_ok=False)
         for k in (
             ["manifest.json"]
             if opts.check
-            else ["manifest.json", "actual.png", "scene.blend", "actual.json", "share.zip"]
+            else [
+                "manifest.json",
+                "actual.png",
+                "scene.blend",
+                "actual.json",
+                "share.zip",
+                "index.html",
+            ]
         ):
             shutil.copyfile(work / k, out / k)
+    if not opts.check:
+        note, _ = appearance_note(receipt)
+        if note:
+            print("外观提示 · " + note, flush=True)
+        print("Review:", out / "index.html", flush=True)
     print("Output", out, flush=True)

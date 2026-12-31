@@ -14,7 +14,9 @@
 .\atlas.cmd step board.step --gerber fab.zip --bom bom.csv --cpl cpl.csv --quality final
 ```
 
-不用指定模式，程序会按输入自动选档。显式指定 `--mode basic`、`--mode enhanced` 或 `--mode fine` 时，资料不足会提示补充。加 `--check` 只做本地检查，生成 `manifest.json`。出图目录还包括 `actual.png`、`scene.blend`、`actual.json` 和只含成图的 `share.zip`。默认在 `renders` 下建新目录，可用 `--out` 另指定新目录。Blender 保存的相对输出路径是 `//actual.png`，复拍前请另存。
+不用指定模式，程序会按输入自动选档。显式指定 `--mode basic`、`--mode enhanced` 或 `--mode fine` 时，资料不足会提示补充。加 `--check` 只做本地检查，生成 `manifest.json`。出图后点「看画册」打开 `index.html`。同一目录还包括 `actual.png`、`scene.blend`、`actual.json` 和只含成图的 `share.zip`。默认在 `renders` 下建新目录，可用 `--out` 另指定新目录。Blender 保存的相对输出路径是 `//actual.png`，复拍前请另存。
+
+双击 `Demo.cmd` 可直接浏览随附的 FOC_Pocket2 画册。安装 STEP 依赖后，`.\atlas.cmd demo` 会重新渲染样板底面。若已有两次渲染结果，例如 `renders/front` 和 `renders/back`，执行 `.\atlas.cmd gallery renders/front renders/back --out renders/views.html` 即可合成多视图画册，不用重新渲染。
 
 ## 当前支持的输入
 
@@ -50,6 +52,8 @@
 
 精细档按器件的实际端头、引脚和钢网开口生成锡脚，并把边缘裁到阻焊开窗内的铜面。片式电阻、电容须同时匹配封装尺寸、贴装角度和两端焊盘。匹配后再生成绝缘体、包覆端头和弯曲的锡面。支持的部分晶振、电源模块与小型封装还能显示金属盖、载板和方向凹点。没有足够依据时保留原模型。
 
+精细画册中的 **查看焊点与过孔** 可逐个定位。缺少 BOM 和 CPL 时，可选择 `--infer-assembly` 辅助预览，不会自动改变增强档。不要依据焊盘上的孔形推断填孔工艺。参见[焊点观察、工艺文件和试片](SOLDER.md)。
+
 板体是平板且轮廓与钻孔吻合时，精细档用制板轮廓生成板边、槽壁和过孔内壁。局部开窗的过孔按实际开窗裁切阻焊。所选面的装配位置沿用 STEP 的 XY 坐标，器件沿法向略微抬升以表现焊层。外观尺寸不能用于机械干涉核算。
 
 打开 `scene.blend`，在大纲视图中展开 `01 | Original STEP parts` 可查看被替换的原始网格，`02 | Package finish` 是对应的外观件。若要复核单个器件，先隐藏该位号的外观件，再在原始集合里查看对应网格。
@@ -72,12 +76,15 @@
 
 只用四份工程文件即可自动查料，基础和增强模式可用 `--appearance-bom`（同 `--dnp-bom`）增加外观和空贴信息。保留制造商料号、立创编号、标称值与精度。缺料号时，只尝试从 STEP 的完整标识精确匹配已知型号。
 
-- 默认 `--appearance auto`。先读取全部有效缓存，再联网补查最多 20 个不同的立创 C 编号。优先查接口、按键、电感和 LED，同类优先查占板面积大的器件。相同编号共用查询结果，各位号分别核对型号。仍有余量时会重试缺失的商品图。
-- 匹配 TI 物料时还会用公开订货号查原厂顶标。不会上传设计文件、位号或坐标。商品摘要、图片摘要和来源在本地缓存 30 天，原图不写进工程。断网、超时或资料缺失时保留可用的本地规则。
-- `--offline` 使用本地规则和已有缓存，`--appearance source` 关闭自动材质细分与顶标补充。两者均不发起物料查询。首次安装依赖可按[离线安装说明](TESTING.md)准备。
+- **联网查询**（默认 `--appearance auto`）先读取有效缓存，再按需查询立创商城的商品资料。每次最多补查 20 个不同的立创 C 编号。优先查接口、按键、电感和 LED，同类优先查占板面积大的器件。相同编号共用查询结果，各位号分别核对型号。仍有余量时会重试缺失的商品图。
+- 匹配 TI 物料时，程序还会用公开订货号查原厂顶标。不会上传设计文件、位号或坐标。商品摘要、图片摘要和来源在本地缓存 30 天，原图不写进工程。断网、超时或资料缺失时保留可用的本地规则。
+- **核对器件资料**　联网模式取得匹配的公开料号后，可在画册中展开这个入口，打开已有原厂资料、立创商城商品页，或按料号在 DigiKey、Mouser 搜索。只有点击链接才会访问相应网站，搜索入口不代表已核实顶标。使用联网助手时，请先核实原厂订货号和封装，再比对国内外分销商的实物图。通用配图不作为刻字依据，批号和日期留空。
+- **仅用本地**（`--offline`）只用本地规则和已有缓存。图上方会提示「部分器件丝印或顶标为示意」。**仅按原资料**（`--appearance source`）关闭自动材质细分与顶标补充。两者均不联网查料。首次安装依赖可按[离线安装说明](TESTING.md)准备。
 - 顶标优先用 `--parts` 和 BOM 明示值。BOM 的 `marking` 写 `NONE` 可指定该件不印字。原厂短码和按实物图核对的字码优先于根据阻值、电感值或芯片料号推算的示意字码。不生成批号、日期和厂标。小尺寸片阻通常留空，LED 默认不点亮，极性条依原模型保留。
 - 精细模式下，部分方形 QFN 可从 STEP 散热焊盘的切角和丝印层独立方标推断定位凹点。两处方向须一致，且需要完整的外围引脚和钢网匹配。方向有歧义时保留原模型。以 [MA600A](https://www.monolithicpower.com/en/documentview/productdocument/index/version/2/document_type/Datasheet/lang/EN/sku/MA600A#page=3) 为例，自动顶标只输出 `CLG`，为年份和批次预留空位。
-- 在 `manifest.json` 的 `appearance.items` 查看每件的 `basis`。其中 `manufacturer` 是原厂资料，`product-photo` 是已核对的实物图，`value-illustration` 和 `model-illustration` 均为示意。比较 `planned_marks`、`printed_marks` 和 `actual.json` 里的 `unprinted_marks` 可定位缺少可印平面的器件。商品图用于外观判断，器件位置和外形仍以装配模型为准。
+- 精细模式会按完整料号、封装和实际顶面匹配已核对的排版。对 STM32G473CEU6、DRV8311HRRWR 和 TCAN3413DRBR，只有 STEP 自带的定位凹点与板上独立丝印方标同向时，才按该方向分行排字。信息不足时保留基础字码。对 XL7EL89COI-111YLC-16M，需同时匹配 2016 封装和金属盖长轴才会补上 `YXC` 和 `16.000`。这些规则离线也能使用。联网查询不会自动识读任意照片上的文字。
+- 在 `manifest.json` 的 `appearance.items` 查看主字码依据 `basis`。其中 `manufacturer` 是原厂资料，`product-photo` 是已核对的实物图，`value-illustration` 和 `model-illustration` 均为示意。`layout_source` 说明方向依据，`layout_reference` 和 `secondary_basis` 分别记录排版参考和附加行的来源。
+- 对照 `planned_marks`、`printed_marks` 和 `actual.json` 里的 `unprinted_marks` 可找出未印出的字码。`mark_surfaces` 记录实际选用的面、尺寸、字号和角度。自动和手动顶标共用顶面检查。若模型占位凸字与引脚相互独立，且凸字完全落在识别出的字区内，渲染时会用可关闭的 `Hide raised lettering` 修改器隐藏凸字，保留 STEP 网格。可在 `component_finishes` 的 `masked_relief` 中核查处理记录。
 
 以下是[样板配置](../samples/FOC_Pocket2/parts.json)的节选。只需短码时可以省略 `style` 和 `warm_contacts`。
 
@@ -115,4 +122,4 @@
 
 ### 插座长槽
 
-增强与精细档同时记录原始锡膏重合率 `raw_overlap`、金属化 G85 槽内锡膏面积 `plated_slot_paste_mm2` 和槽外重合率 `paste_overlap`。仅对 Drill_PTH_Through.DRL 的明确长槽按槽外有效面积检查 95% 门限。圆孔、过孔及非金属化槽仍参与检查。请另外复核实际插脚、钢网和焊接工艺。
+增强和精细档同时记录原始锡膏重合率 `raw_overlap`、金属化 G85 槽内锡膏面积 `plated_slot_paste_mm2` 和槽外重合率 `paste_overlap`。只有明确标为金属化通孔的 G85 长槽才从 95% 重合率核对中扣除。圆孔、过孔及非金属化槽仍参与检查。请另外复核实际插脚、钢网和焊接工艺。

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>Atlas Render · FOC_Pocket2</title>
+<style>
+:root{color-scheme:dark;--a:#8eefd1;--ink:#edf4f6;--sub:#acbcc2;--rule:#314043;font:16px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);background:#101618}
+*{box-sizing:border-box}
+body{max-width:1480px;margin:auto;padding:0 4vw 2rem}
+header,nav,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--rule);padding:18px 0}
+header strong{font-size:21px}header span{font:14px Consolas,monospace;color:var(--a)}
+button,a{font:inherit;color:inherit}button{padding:6px 14px;background:none;border-radius:7px;border:1px solid #445155;cursor:pointer;font-size:14px}
+button:hover,button:focus-visible{border-color:var(--a)}
+button[aria-pressed=true]{background:var(--a);color:#10231e;border-color:var(--a)}
+h1{margin:0;font-size:clamp(24px,2.45vw,36px);letter-spacing:-.025em;line-height:1.3}
+.row{margin:28px 0 20px}nav{gap:7px;justify-content:flex-start}
+main{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(300px,1fr);gap:3vw}
+section{min-width:0}
+#view{position:relative;aspect-ratio:4/3;isolation:isolate;overflow:hidden;border-radius:10px;background:#202a30;--x:42%}
+img,#left,input{width:100%;height:100%;position:absolute;inset:0;margin:0}img{transform-origin:0 0}
+#left{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+input{opacity:0;cursor:ew-resize;touch-action:pan-y}
+#view:focus-within{outline:2px solid var(--a);outline-offset:3px}
+#divider{position:absolute;left:var(--x);top:0;bottom:0;border-left:2px solid white;pointer-events:none}
+#divider b{position:absolute;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;color:#132126;background:white;font:22px Arial}
+.tag{position:absolute;top:14px;left:14px;font-size:14px;background:#101618e6;padding:4px 10px;border-radius:5px;pointer-events:none}
+#after{left:auto;right:14px;color:var(--a)}
+article{border-top:1px solid var(--rule);padding:18px 0}
+h2{font-size:19px;margin:0 0 7px}em{font:14px Consolas,monospace;color:var(--a);margin-right:14px}
+p{margin:0;color:var(--sub)}#focus{margin:16px 0}
+code,pre{font:14px/1.65 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;color:var(--a)}
+pre{padding:14px;background:#182326;border-radius:7px}
+footer{padding-top:18px;border-top:1px solid var(--rule);color:var(--sub);font-size:14px}a{color:var(--a)}
+@media(max-width:920px){main{display:block}.row{margin:20px 0 14px}button{padding:6px 10px}header span{font-size:12px}}
+</style>
+</head>
+<body>
+<header><strong>Atlas Render</strong><span>FOC_Pocket2　/　BOTTOM</span><nav><a id="gallery" href="gallery.html"></a><button id="lang">EN</button></nav></header>
+<div class="row"><h1 id="heading"></h1><nav id="modes"></nav></div>
+<main>
+<section>
+<div id="view">
+<img id="current" alt="">
+<div id="left"><img id="prior" alt=""></div>
+<div id="divider"><b>↔</b></div>
+<span class="tag" id="before"></span><span class="tag" id="after"></span>
+<input type="range" min="0" max="100" value="47" id="slider">
+</div>
+<nav id="focus"></nav>
+</section>
+<aside aria-live="polite">
+<article><h2><em>01</em><span id="ask"></span></h2><p id="prompt"></p></article>
+<article><h2><em>02</em><span id="choose"></span></h2><code id="inputs"></code><p id="reason"></p></article>
+<article><h2><em>03</em><span id="verify"></span></h2><p id="check"></p><pre id="cmd"></pre><p id="hint"></p></article>
+</aside>
+</main>
+<footer><span id="note"></span><a id="full" target="_blank" rel="noopener"></a></footer>
+<script>
+const $=id=>document.getElementById(id);
+let en=location.hash==='#en', mode=2, focus=0;
+const tr=(zh,eng)=>en?eng:zh;
+const img=i=>'images/pocket2/'+['basic','enhanced','fine'][i]+(focus?'-detail.webp':'.png');
+const crops=[[.5,.5,1],[.53,.17,2.8],[.567,.46,3.4],[.69,.56,3.5]];
+function buttons(id,labels,active,fn){
+  $(id).replaceChildren(...labels.map((label,i)=>{
+    const b=document.createElement('button');
+    b.textContent=label;
+    b.setAttribute('aria-pressed',i===active);
+    b.onclick=()=>{fn(i);draw();$(id).children[i].focus({preventScroll:true})};
+    return b;
+  }));
+}
+function slide(){
+  const x=Number($('slider').value);
+  $('view').style.setProperty('--x',x+'%');
+  $('before').hidden=x<20;
+  $('after').hidden=x>80;
+}
+function draw(){
+  document.documentElement.lang=en?'en':'zh-CN';
+  $('lang').textContent=en?'中文':'EN';
+  $('gallery').textContent=tr('打开画册','Gallery');
+  $('gallery').href=en?'gallery.html#en':'gallery.html';
+  const modes=tr(['基础','增强','精细'],['Basic','Enhanced','Fine']);
+  const prev=Math.max(0,mode-1);
+  $('heading').textContent=tr('从工程文件到第一张 PCB 渲染图','From project files to a PCB render');
+  buttons('modes',modes,mode,i=>mode=i);
+  buttons('focus',tr(['整板','J2 引脚','U3 顶标','R7 空贴'],['Board','J2 leads','U3 marking','R7 pads']),focus,i=>focus=i);
+  $('current').src=img(mode);$('prior').src=img(prev);
+  $('before').textContent=modes[prev];$('after').textContent=modes[mode];
+  for(const id of ['slider','divider','before'])$(id).hidden=!mode;
+  $('slider').setAttribute('aria-label',modes[prev]+' / '+modes[mode]);
+  const [x,y,k]=crops[focus],t=v=>100*Math.min(0,Math.max(1-k,.5-v*k));
+  for(const im of document.images)im.style.transform='translate('+t(x)+'%,'+t(y)+'%) scale('+k+')';
+  $('prior').alt=modes[prev];$('current').alt=modes[mode];
+  slide();
+  if(!mode){$('before').hidden=true;$('after').hidden=false}
+  $('ask').textContent=tr('给助手一句话','Ask your assistant');
+  $('prompt').textContent=tr('“用 Atlas Render 渲染这个目录里的 PCB，先核对文件，再给我看底面。”','“Use Atlas Render on this folder. Check the files first, then show me the underside.”');
+  $('choose').textContent=tr('按资料选模式','Choose from available files');
+  $('inputs').textContent=['board.step + bom.csv','board.step + fab.zip + bom.csv','board.step + fab.zip + bom.csv + cpl.csv'][mode];
+  $('reason').textContent=tr([
+    '只需装配 STEP 就能看板形和插座方向。这里还用 BOM 隐藏了 R7，三张图的装配状态一致。',
+    '加入底面 Gerber 和钻孔，检查板框和开窗。拖动分界线，看尾板上的丝印与铜纹。',
+    '助手用 BOM 和贴片坐标表核对底面的 50 个实装位号。拖动分界线，看引脚和焊盘之间的焊锡。'
+  ],[
+    'STEP shows connector orientation and board shape. All three views also use the BOM to hide R7.',
+    'Gerbers and drills add copper, mask openings and silk. Drag the divider across the breakaway tab.',
+    'The placement file matches 50 fitted references on the underside. Drag the divider to inspect the solder joints.'
+  ])[mode];
+  $('verify').textContent=tr('复核样板','Check the sample');
+  $('check').textContent=tr([
+    '左边是黑色 J6，右边是白色 J4。先确认板面和方向。',
+    '对照 J2 旁的丝印和尾板的金色开窗。此时还没有立体焊点。',
+    '145 个钢网开口中，143 个生成模拟焊点。R7 留出两个裸焊盘，U3 顶标为 CLG。'
+  ],[
+    'Check orientation. Black J6 sits on the left, white J4 on the right.',
+    'Look for the J2 label and exposed gold on the tab. Solder fillets come in Fine mode.',
+    '145 stencil openings yield 143 simulated joints and two bare pads at R7. U3 reads CLG.'
+  ])[mode];
+  const args='.\\atlas.cmd step "$p\\board.step"'+(mode?' --gerber "$p\\fab.zip"':'')+(mode===2?' --bom "$p\\bom.csv" --cpl "$p\\cpl.csv"':' --dnp-bom "$p\\bom.csv"');
+  $('cmd').textContent='$p = ".\\samples\\FOC_Pocket2"\n'+args+' --check';
+  $('hint').textContent=tr('安装后，在项目根目录用 PowerShell 运行检查。把 --check 换成 --quality proof 即可出图。','After setup, run this check in PowerShell from the project root. Replace --check with --quality proof to render.');
+  $('note').textContent=tr('离线示例 · 同一底面机位，切换随附成图。页面不会运行命令。','Offline example · Same view, pre-rendered images. This page runs no commands.');
+  $('full').textContent=tr('打开精细原图','Open Fine image')+'　2880 × 2160 ↗';
+  $('full').href='images/pocket2/fine-2880.png';
+}
+$('slider').oninput=slide;
+$('lang').onclick=()=>{en=!en;draw()};
+draw();
+</script>
+</body>
+</html>

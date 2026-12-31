@@ -345,6 +345,12 @@ for k, role in (
     ob = mesh("CAM " + k, v.tolist(), f.tolist(), mat[role])
     if fine and len(f):
         surface.film(ob, k)
+if fine and "plugv" in films:
+    for key in ("plugv", "plugf"):
+        hf.update(films[key].tobytes())
+    mesh(
+        "Non-conductive via plugs", films["plugv"].tolist(), films["plugf"].tolist(), mat["resinpit"]
+    )
 report["artwork"] = hf.hexdigest()
 count = 0
 for ref, v, f in details["joints"]:
@@ -362,6 +368,16 @@ for ref, v, f in details["joints"]:
     joint["designator"] = ref
     count += 1
 report["illustrative_joints"] = count
+if fine:
+    pins = details.get("through", [])
+    if len(pins) != info["reflow"]["through"]["joint_count"]:
+        raise ValueError("Through-hole fillet count does not match the preparation record")
+    for ref, v, f in pins:
+        cap = mesh(ref + " through solder", v, f, mat["solder"])
+        cap.data.shade_smooth()
+        cap.data.set_sharp_from_angle(angle=np.deg2rad(54))
+        cap["through_ref"] = ref
+    report["through_joints"] = len(pins)
 if not basic_only:
     surface.dimples(info["via_mask"], films, mat, mesh)
     report["via_mask"] = info["via_mask"]
@@ -450,6 +466,12 @@ cam.dof.focus_distance = (focus - o.location).length
 cam.dof.aperture_fstop = 0.104
 cam.dof.aperture_blades = 9
 bpy.context.view_layer.update()
+if fine:
+    # Project after auto-fit, with the actual aspect, tilt and sensor settings.
+    projection = o.calc_matrix_camera(
+        bpy.context.evaluated_depsgraph_get(), x=s.render.resolution_x, y=s.render.resolution_y
+    )
+    report["review_projection"] = [list(row) for row in projection @ o.matrix_world.inverted()]
 report.update(
     camera=[list(k) for k in o.matrix_world],
     lens=cam.lens,
